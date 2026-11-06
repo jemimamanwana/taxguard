@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { FileWarning, LogOut } from 'lucide-react'
 import { api, logout, session } from '../lib/api'
-import { M } from '../lib/format'
+import { M, period } from '../lib/format'
 import { Btn, Card, ErrorBox, Modal, Spinner, useAsync } from '../components/ui'
 import InvoiceScanner, { type ScanText } from '../components/InvoiceScanner'
 import { Logo, useSessionGuard } from '../App'
@@ -64,7 +64,7 @@ export default function Portal() {
           <>
             <div>
               <h1 className="text-xl font-semibold">{t.title}</h1>
-              <p className="text-sm text-muted">{data.data.taxpayer.name} · TIN {data.data.taxpayer.tin}</p>
+              <p className="text-sm text-muted">{data.data.taxpayer.name}, TIN {data.data.taxpayer.tin}</p>
               <p className="text-sm text-muted mt-1">{t.sub}</p>
             </div>
             <div className="space-y-2">
@@ -72,7 +72,7 @@ export default function Portal() {
                 <div key={c.claim_id} className={`bg-white rounded-xl border p-3 ${c.status === 'docs_requested' ? 'border-review' : 'border-line'}`}>
                   <div className="flex flex-wrap justify-between gap-2 items-start">
                     <div>
-                      <div className="text-xs text-muted">#{c.claim_id} · {t.period} {c.period}</div>
+                      <div className="text-xs text-muted">{t.period} {period(c.period)}, claim {c.claim_id}</div>
                       <div className="font-semibold num">{t.refund}: {M(c.refund_claimed)}</div>
                     </div>
                     <div className="text-right">
@@ -104,7 +104,7 @@ export default function Portal() {
           </>
         )}
       </main>
-      <Modal open={scanFor != null} onClose={() => { setScanFor(null); data.reload() }} title={`${t.addInv} · #${scanFor}`} wide>
+      <Modal open={scanFor != null} onClose={() => { setScanFor(null); data.reload() }} title={`${t.addInv}, claim ${scanFor}`} wide>
         {scanFor != null && <InvoiceScanner claimId={scanFor} samples text={t.scan} />}
       </Modal>
     </div>

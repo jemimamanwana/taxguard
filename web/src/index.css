@@ -1,27 +1,65 @@
+@import "@fontsource-variable/public-sans/index.css";
 @import "tailwindcss";
 
+/* TaxGuard design tokens
+   One family (Public Sans, built for government services) with tabular figures for money.
+   Colour is reserved for the verdict: green = fast-track, ochre = officer review, red = audit. */
 @theme {
-  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Public Sans Variable", "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  --color-ink: #0f1b2d;
-  --color-muted: #5b6b80;
-  --color-line: #dfe5ec;
-  --color-paper: #f5f7fa;
-  --color-brand: #00209f;      /* Lesotho blue */
-  --color-brand-dark: #00177a;
-  --color-brand-soft: #e8ecfb;
-  --color-leaf: #00954a;       /* Lesotho green */
-  --color-fast: #138a4b;
-  --color-fast-soft: #e3f4ea;
-  --color-review: #b26b00;
-  --color-review-soft: #fdf1dc;
-  --color-audit: #b3261e;
-  --color-audit-soft: #fbe6e4;
+
+  --color-ink: #14213d;
+  --color-muted: #5e6b80;
+  --color-faint: #8a96a8;
+  --color-line: #e4e9f0;
+  --color-line-strong: #cfd7e2;
+  --color-paper: #f4f6f9;
+  --color-brand: #0a2a8c;
+  --color-brand-dark: #071d66;
+  --color-brand-soft: #eaeefa;
+  --color-leaf: #0f8a4f;
+
+  --color-fast: #1b7a4b;
+  --color-fast-soft: #e6f3ec;
+  --color-review: #a35f00;
+  --color-review-soft: #fbf0de;
+  --color-audit: #b3242d;
+  --color-audit-soft: #fbe8e8;
+
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.35rem;
+  --text-base: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 2.1rem;
+  --text-3xl: 2.5rem;
+  --text-3xl--line-height: 2.75rem;
 }
 
 html, body, #root { height: 100%; }
-body { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 0;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
 .num { font-variant-numeric: tabular-nums; }
+h1, h2, h3 { letter-spacing: -0.01em; }
+
+:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; border-radius: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* the one orchestrated moment: the verdict marker settles into place on the case page */
+@keyframes settle { from { transform: translateX(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.settle { animation: settle 600ms cubic-bezier(.2,.7,.2,1) both; }
 
 @media print {
   .no-print { display: none !important; }
