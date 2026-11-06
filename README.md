@@ -9,25 +9,52 @@ Every VAT refund claim is scored into **Fast-track**, **Officer review** or **Au
 
 ## Run it
 
-### Option A – Docker (one command)
-```bash
-docker compose up --build          # http://localhost:8000
-```
-On first start this generates the dataset, loads it into Postgres, scores every claim and runs the evaluation. To use the Claude vision invoice reader, set `ANTHROPIC_API_KEY` in your shell first.
+TaxGuard has two modes:
 
-### Option B – local (SQLite, works offline)
-```bash
-python -m venv .venv && .venv/Scripts/activate      # (Linux/macOS: source .venv/bin/activate)
+| | Demo mode (default) | Secure mode (`LL_DEMO_MODE=false`) |
+|---|---|---|
+| Passwords | `demo` for every account; the login page lists the accounts | Random 20-character passwords, printed once at seed time |
+| 2-step login | Optional (officers can turn it on) | **Required** for every officer role |
+| API docs | `/api/docs` available | Disabled |
+
+### Option A – local, Windows (fastest)
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
 pip install -r requirements.txt
-python -m data_gen.generate       # synthetic dataset + invoice images -> ./data
-python -m api.app.seed            # load CSVs, validate invoices, score claims
-python -m eval.run_eval           # metrics + charts -> ./eval/output
-cd web && npm install && npm run build && cd ..
-uvicorn api.app.main:app --port 8000                 # http://localhost:8000
+python -m data_gen.generate        # synthetic dataset + invoice images  -> .\data
+python -m api.app.seed             # load, validate, score              (~1 min)
+python -m eval.run_eval            # metrics + charts                   -> .\eval\output
+cd web; npm install; npm run build; cd ..
+uvicorn api.app.main:app --port 8000
 ```
-For frontend development, run `npm run dev` in `web/` (http://localhost:5173, proxies `/api`).
+Open **http://localhost:8000** and sign in as `auditor1` / `demo`. (macOS/Linux: `source .venv/bin/activate`.)
 
-**Demo accounts** (password `demo`): `auditor1` refund auditor · `analyst1` risk analyst · `special1` Special Sectors · `admin1` admin · taxpayer portal: `maluti`, `senqu`, `thababosiu`.
+**Secure mode locally:**
+```powershell
+$env:LL_DEMO_MODE = "false"
+python -m api.app.seed             # prints the one-time passwords (also saved to data\.secrets\initial_passwords.txt)
+uvicorn api.app.main:app --port 8000
+```
+On first sign-in, each officer scans a QR code with an authenticator app (Google or Microsoft Authenticator, Authy) and from then on enters a 6-digit code.
+
+**Invoice reading with Claude:** `$env:ANTHROPIC_API_KEY = "sk-ant-..."` before starting the server. Without a key the scanner falls back to Tesseract OCR (if installed) or manual entry.
+
+### Option B – Docker with HTTPS (closest to production)
+```bash
+docker compose up --build                       # https://localhost  (accept the local certificate once)
+docker compose --profile scan up --build        # + ClamAV malware scanning of uploads
+LL_DEMO_MODE=false TG_DB_PASSWORD=<strong> docker compose up --build   # secure mode
+```
+This gives you Postgres on an internal network, the API as a non-root, read-only container, and Caddy terminating HTTPS. The first start generates, seeds and evaluates the data (a few minutes). Check the logs for the one-time passwords in secure mode: `docker compose logs api`. Set `LL_RESEED=1` to rebuild the data.
+
+### Tests
+```bash
+python -m pytest api/tests -q      # 17 tests: scoring, demo cases, roles, CSRF, sessions, lockout, 2-step login, encryption, audit chain
+```
+For frontend development run `npm run dev` in `web/` (http://localhost:5173, proxies `/api`).
+
+**Demo accounts** (demo mode, password `demo`): `auditor1` refund auditor · `auditor2` refund auditor · `analyst1` risk analyst · `special1` Special Sectors · `admin1` admin · taxpayer portal: `maluti`, `senqu`, `thababosiu`.
 
 ## Demo script (the three cases the brief requires)
 
@@ -70,8 +97,8 @@ A further 176 claims (none abusive) are sent to review only to request missing r
 `python -m eval.ocr_eval --limit 40` measures field-level extraction accuracy and cost per invoice (needs an API key).
 **Limitations** (also shown in the app): the data is synthetic and its abuse patterns are ones we designed, the thresholds were tuned on the same data, the supplier cross-match assumes invoice-level sales listings, and a perceptual image hash alone cannot tell re-photographed copies from different invoices on the same supplier template.
 
-## Trust & compliance
-Role-based access · TINs masked except for the assigned officer · a mandatory reason on every decision · overrides of the recommendation recorded · every view, scan, score, decision and settings change in the audit log · no automated rejections · ground-truth labels are never loaded into the app.
+## Security, trust & compliance
+2-step login (TOTP) · PBKDF2 password hashing + lockout · HttpOnly/SameSite session cookies with server-side revocation and a 30-minute idle timeout · CSRF protection · strict CSP and security headers · rate limits · role-based access with segregation of duties · TINs masked except for the assigned officer · uploads checked by file signature, re-encoded, optionally malware-scanned and **AES-256-GCM encrypted at rest** · **hash-chained, tamper-evident audit log** · HTTPS proxy, non-root read-only containers · CI dependency scanning. Details and known gaps are in [SECURITY.md](SECURITY.md).
 
 ## Repo
 ```

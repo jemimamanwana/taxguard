@@ -1,22 +1,25 @@
-export type User = { username: string; full_name: string; role: string; tin?: string | null }
+export type User = { username: string; full_name: string; role: string; tin?: string | null; mfa_enabled?: boolean; mfa_required?: boolean }
 
-const TOKEN_KEY = 'll_token'
-const USER_KEY = 'll_user'
+/**
+ * Session security model
+ * - The session token lives in an HttpOnly, SameSite=Strict cookie set by the server: page scripts never see it.
+ * - Every request sends the X-TaxGuard-CSRF header; the server rejects writes without it.
+ * - Only non-secret profile info (name, role) is kept in sessionStorage, cleared when the tab closes.
+ */
+const USER_KEY = 'tg_user'
+const CSRF = { 'X-TaxGuard-CSRF': '1' }
 
 function safeGet(k: string): string | null {
-  try { return localStorage.getItem(k) } catch { return null }
+  try { return sessionStorage.getItem(k) } catch { return null }
 }
 function safeSet(k: string, v: string | null) {
-  try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v) } catch { /* private mode */ }
+  try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v) } catch { /* storage blocked */ }
 }
 
-let memToken: string | null = safeGet(TOKEN_KEY)
-
 export const session = {
-  token: () => memToken,
-  user: (): User | null => { const u = safeGet(USER_KEY); return u ? JSON.parse(u) : null },
-  set(token: string, user: User) { memToken = token; safeSet(TOKEN_KEY, token); safeSet(USER_KEY, JSON.stringify(user)) },
-  clear() { memToken = null; safeSet(TOKEN_KEY, null); safeSet(USER_KEY, null) },
+  user: (): User | null => { const u = safeGet(USER_KEY); try { return u ? JSON.parse(u) : null } catch { return null } },
+  set(user: User) { safeSet(USER_KEY, JSON.stringify(user)) },
+  clear() { safeSet(USER_KEY, null) },
 }
 
 export class ApiError extends Error {
@@ -24,13 +27,18 @@ export class ApiError extends Error {
   constructor(status: number, msg: string) { super(msg); this.status = status }
 }
 
-export async function api<T = any>(path: string, opts: RequestInit & { json?: unknown } = {}): Promise<T> {
-  const headers: Record<string, string> = { ...(opts.headers as Record<string, string> || {}) }
-  if (memToken) headers['Authorization'] = `Bearer ${memToken}`
+export async function api<T = any>(path: string, opts: RequestInit & { json?: unknown; bearer?: string } = {}): Promise<T> {
+  const headers: Record<string, string> = { ...CSRF, ...(opts.headers as Record<string, string> || {}) }
+  if (opts.bearer) headers['Authorization'] = `Bearer ${opts.bearer}` // short-lived 2-step login token only
   let body = opts.body
   if (opts.json !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(opts.json) }
-  const r = await fetch(`/api${path}`, { ...opts, headers, body })
-  if (r.status === 401 && !path.startsWith('/auth/login')) { session.clear(); window.location.href = '/login' }
+  const r = await fetch(`/api${path}`, { ...opts, headers, body, credentials: 'same-origin' })
+  if (r.status === 401 && !path.startsWith('/auth/')) {
+    let msg = 'Session ended'
+    try { msg = (await r.clone().json()).detail } catch { /* */ }
+    session.clear()
+    window.location.href = `/login?reason=${encodeURIComponent(msg)}`
+  }
   if (!r.ok) {
     let msg = r.statusText
     try { const j = await r.json(); msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail) } catch { /* */ }
@@ -39,8 +47,14 @@ export async function api<T = any>(path: string, opts: RequestInit & { json?: un
   return r.json()
 }
 
+export async function logout(reason?: string) {
+  try { await api('/auth/logout', { method: 'POST' }) } catch { /* already gone */ }
+  session.clear()
+  window.location.href = reason ? `/login?reason=${encodeURIComponent(reason)}` : '/login'
+}
+
 export async function apiBlobUrl(path: string): Promise<string> {
-  const r = await fetch(`/api${path}`, { headers: memToken ? { Authorization: `Bearer ${memToken}` } : {} })
+  const r = await fetch(`/api${path}`, { headers: CSRF, credentials: 'same-origin' })
   if (!r.ok) throw new ApiError(r.status, r.statusText)
   return URL.createObjectURL(await r.blob())
 }
@@ -54,4 +68,16 @@ export async function compressImage(file: File, maxSide = 1600, quality = 0.8): 
   c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
   const blob: Blob = await new Promise(res => c.toBlob(b => res(b!), 'image/jpeg', quality))
   return { blob, before: file.size, after: blob.size }
+}
+
+/** Sign out automatically after `minutes` without keyboard/mouse/touch activity (server enforces it too). */
+export function startIdleTimer(minutes: number) {
+  let t: number | undefined
+  const reset = () => {
+    window.clearTimeout(t)
+    t = window.setTimeout(() => logout(`Signed out after ${minutes} minutes of inactivity`), minutes * 60_000)
+  }
+  for (const ev of ['mousemove', 'keydown', 'click', 'touchstart', 'scroll']) window.addEventListener(ev, reset, { passive: true })
+  reset()
+  return () => window.clearTimeout(t)
 }

@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { FileWarning, LogOut } from 'lucide-react'
-import { api, session } from '../lib/api'
+import { api, logout, session } from '../lib/api'
 import { M } from '../lib/format'
 import { Btn, Card, ErrorBox, Modal, Spinner, useAsync } from '../components/ui'
 import InvoiceScanner, { type ScanText } from '../components/InvoiceScanner'
-import { Logo } from '../App'
+import { Logo, useSessionGuard } from '../App'
 
 type Lang = 'en' | 'st'
 // Sesotho labels: draft translations - to be reviewed by a native speaker before any pilot.
@@ -31,6 +31,7 @@ export default function Portal() {
   const [scanFor, setScanFor] = useState<number | null>(null)
   const [form, setForm] = useState({ period: '2026-10', output_vat: '', input_vat: '' })
   const [err, setErr] = useState<unknown>(null)
+  useSessionGuard()
   const data = useAsync<any>(() => (user?.role === 'taxpayer' ? api('/portal/claims') : Promise.resolve(null)), [])
   if (!user) return <Navigate to="/login" replace />
   if (user.role !== 'taxpayer') return <Navigate to="/queue" replace />
@@ -53,7 +54,7 @@ export default function Portal() {
             <div className="flex rounded-lg ring-1 ring-line overflow-hidden" role="group" aria-label="Language">
               {(['en', 'st'] as Lang[]).map(l => <button key={l} onClick={() => setLang(l)} className={`px-2.5 py-1 ${lang === l ? 'bg-ink text-white' : 'bg-white'}`}>{l === 'en' ? 'English' : 'Sesotho'}</button>)}
             </div>
-            <button onClick={() => { session.clear(); nav('/login') }} className="text-muted flex items-center gap-1"><LogOut size={14} />{t.signout}</button>
+            <button onClick={() => logout()} className="text-muted flex items-center gap-1"><LogOut size={14} />{t.signout}</button>
           </div>
         </div>
       </header>

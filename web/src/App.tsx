@@ -1,12 +1,13 @@
-import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes } from 'react-router-dom'
 import { BarChart3, FlaskConical, Inbox, LogOut, Network, ScanLine, Settings, ShieldCheck, Menu } from 'lucide-react'
-import { useState } from 'react'
-import { session } from './lib/api'
+import { useEffect, useState } from 'react'
+import { api, logout, session, startIdleTimer, type User } from './lib/api'
+import MfaSetup from './components/MfaSetup'
 import { ROLE_LABEL } from './lib/format'
 import { lazy, Suspense } from 'react'
 import Login from './pages/Login'
 import Queue from './pages/Queue'
-import { Spinner } from './components/ui'
+import { Modal, Spinner } from './components/ui'
 const CaseView = lazy(() => import('./pages/CaseView'))
 const Graph = lazy(() => import('./pages/Graph'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
@@ -40,10 +41,23 @@ export function Logo({ light = false }: { light?: boolean }) {
   )
 }
 
+export function useSessionGuard() {
+  // confirm the server-side session is still valid and start the idle auto-logout
+  const [me, setMe] = useState<(User & { idle_minutes: number }) | null>(null)
+  useEffect(() => {
+    if (!session.user()) return
+    let stop: (() => void) | undefined
+    api('/auth/me').then(m => { setMe(m); session.set(m); stop = startIdleTimer(m.idle_minutes) }).catch(() => {})
+    return () => stop?.()
+  }, [])
+  return [me, setMe] as const
+}
+
 function Shell() {
   const user = session.user()
-  const nav = useNavigate()
   const [open, setOpen] = useState(false)
+  const [mfaOpen, setMfaOpen] = useState(false)
+  const [me, setMe] = useSessionGuard()
   if (!user) return <Navigate to="/login" replace />
   if (user.role === 'taxpayer') return <Navigate to="/portal" replace />
   const items = NAV.filter(n => n.roles.includes(user.role))
@@ -62,11 +76,19 @@ function Shell() {
         <div className="p-3 border-t border-line">
           <div className="text-sm font-medium">{user.full_name}</div>
           <div className="text-xs text-muted flex items-center gap-1"><ShieldCheck size={12} />{ROLE_LABEL[user.role]}</div>
-          <button onClick={() => { session.clear(); nav('/login') }} className="mt-2 text-xs text-muted hover:text-ink flex items-center gap-1"><LogOut size={13} />Sign out</button>
+          {me && (
+            <button onClick={() => !me.mfa_enabled && setMfaOpen(true)} className={`mt-1 text-[11px] flex items-center gap-1 ${me.mfa_enabled ? 'text-fast' : 'text-review hover:underline'}`}>
+              <ShieldCheck size={12} />{me.mfa_enabled ? '2-step login on' : 'Turn on 2-step login'}
+            </button>
+          )}
+          <button onClick={() => logout()} className="mt-2 text-xs text-muted hover:text-ink flex items-center gap-1"><LogOut size={13} />Sign out</button>
         </div>
         <div className="px-3 pb-3 text-[10px] leading-snug text-muted">Prototype · synthetic data only. The system recommends; officers decide.</div>
       </aside>
       {open && <div className="fixed inset-0 z-30 bg-ink/30 md:hidden" onClick={() => setOpen(false)} />}
+      <Modal open={mfaOpen} onClose={() => setMfaOpen(false)} title="Set up 2-step login">
+        {mfaOpen && <MfaSetup onDone={r => { setMe(m => m && { ...m, ...r.user }); setMfaOpen(false) }} />}
+      </Modal>
       <div className="flex-1 md:ml-60 min-w-0">
         <div className="no-print md:hidden sticky top-0 z-20 bg-white border-b border-line px-4 py-2 flex items-center gap-3">
           <button aria-label="Menu" onClick={() => setOpen(true)} className="p-1.5 rounded hover:bg-paper"><Menu size={20} /></button>

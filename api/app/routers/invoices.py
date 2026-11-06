@@ -6,12 +6,13 @@ import re
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from ..config import DATA_DIR, UPLOAD_DIR
+from ..config import DATA_DIR, MAX_UPLOAD_BYTES, UPLOAD_DIR
+from ..crypto import ScannerUnavailable, malware_scan, read_encrypted, write_encrypted
 from ..datastore import get_store, invalidate
 from ..db import get_db
 from ..models import Claim, Invoice, User
@@ -22,7 +23,8 @@ from ..security import audit, current_user, require
 router = APIRouter(prefix="/invoices", tags=["invoices"])
 SCAN_ROLES = ("refund_auditor", "special_sectors", "risk_analyst", "admin", "taxpayer")
 IMG_DIR = DATA_DIR / "invoice_images"
-MAX_BYTES = 12 * 1024 * 1024
+MAX_BYTES = MAX_UPLOAD_BYTES
+OFFICERS = ("refund_auditor", "special_sectors", "risk_analyst", "admin")
 ALLOWED = {b"\xff\xd8\xff": "jpg", b"\x89PNG": "png", b"%PDF": "pdf"}  # magic-byte allowlist (not file extension)
 
 
@@ -33,6 +35,21 @@ def sniff(data: bytes) -> str:
     raise HTTPException(415, "Only JPG, PNG or PDF invoices are accepted")
 
 
+def reencode(data: bytes) -> bytes:
+    """Decode and re-encode the image: strips EXIF/metadata and neutralises polyglot files."""
+    from PIL import Image, UnidentifiedImageError
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            im.load()
+            if im.width * im.height > 40_000_000:
+                raise ValueError("image too large")
+            buf = io.BytesIO()
+            im.convert("RGB").save(buf, "JPEG", quality=90)
+            return buf.getvalue()
+    except (UnidentifiedImageError, Image.DecompressionBombError, ValueError, OSError) as e:
+        raise HTTPException(422, f"Could not read image: {e}")
+
+
 def pdf_first_page(data: bytes) -> bytes:
     import pypdfium2 as pdfium
 
@@ -40,6 +57,9 @@ def pdf_first_page(data: bytes) -> bytes:
         doc = pdfium.PdfDocument(data)
         if len(doc) < 1:
             raise ValueError("empty PDF")
+        w, h = doc[0].get_size()
+        if w * h > 4_000_000:  # absurd page size (points) - refuse
+            raise ValueError("page too large")
         img = doc[0].render(scale=150 / 72).to_pil().convert("RGB")
     except Exception as e:  # malformed / encrypted PDF
         raise HTTPException(422, f"Could not read PDF: {e}")
@@ -72,14 +92,21 @@ async def scan(file: UploadFile = File(...), claim_id: int | None = Form(None), 
         raise HTTPException(413, "File too large (max 12 MB)")
     kind = sniff(data)
     c = _claim_for(db, claim_id, user)
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        sig = malware_scan(data)
+    except ScannerUnavailable:
+        raise HTTPException(503, "Malware scanner unavailable - upload refused (fail closed)")
+    if sig:
+        audit(db, user, "upload_rejected_malware", f"claim:{claim_id}", sig)
+        raise HTTPException(422, "File rejected by malware scan")
     upload_id = uuid.uuid4().hex
-    (UPLOAD_DIR / f"{upload_id}.original.{kind}").write_bytes(data)  # original preserved unchanged
-    if kind == "pdf":
-        data = pdf_first_page(data)
-    (UPLOAD_DIR / f"{upload_id}.jpg").write_bytes(data)
+    # every stored file is AES-256-GCM encrypted at rest; the original is preserved byte-for-byte
+    write_encrypted(UPLOAD_DIR / f"{upload_id}.original.{kind}.enc", data)
+    data = pdf_first_page(data) if kind == "pdf" else reencode(data)
+    write_encrypted(UPLOAD_DIR / f"{upload_id}.jpg.enc", data)
     extraction = extract_fields(data, prefer=prefer)
-    (UPLOAD_DIR / f"{upload_id}.json").write_text(json.dumps(extraction, default=str), encoding="utf-8")
+    meta = {"owner": user.username, "claim_id": claim_id, "extraction": extraction}
+    write_encrypted(UPLOAD_DIR / f"{upload_id}.json.enc", json.dumps(meta, default=str).encode())
     store = get_store()
     res = build_result(extraction, data, store, claim_period=c.period if c else None,
                        buyer_tin_hint=c.tin if c else (user.tin if user.role == "taxpayer" else None))
@@ -101,12 +128,15 @@ def confirm(body: ConfirmIn, db: Session = Depends(get_db), user: User = Depends
     if not re.fullmatch(r"[0-9a-f]{32}", body.upload_id):
         raise HTTPException(400, "Bad upload id")
     c = _claim_for(db, body.claim_id, user)
-    img = UPLOAD_DIR / f"{body.upload_id}.jpg"
-    meta = UPLOAD_DIR / f"{body.upload_id}.json"
-    if not img.exists() or not meta.exists():
+    img = UPLOAD_DIR / f"{body.upload_id}.jpg.enc"
+    meta_f = UPLOAD_DIR / f"{body.upload_id}.json.enc"
+    if not img.exists() or not meta_f.exists():
         raise HTTPException(404, "Upload not found")
-    data = img.read_bytes()
-    extraction = json.loads(meta.read_text(encoding="utf-8"))
+    meta = json.loads(read_encrypted(meta_f))
+    if meta["owner"] != user.username:
+        raise HTTPException(403, "Only the person who uploaded this invoice can attach it")
+    data = read_encrypted(img)
+    extraction = meta["extraction"]
     store = get_store()
     res = build_result(extraction, data, store, claim_period=c.period, buyer_tin_hint=c.tin, overrides=body.fields)
     f = {k: v["value"] for k, v in res["fields"].items()}
@@ -164,11 +194,24 @@ def samples(db: Session = Depends(get_db), user: User = Depends(require(*SCAN_RO
 def image(name: str, db: Session = Depends(get_db), user: User = Depends(require(*SCAN_ROLES))):
     if not re.fullmatch(r"(INV-\d{6}\.jpg|upload:[0-9a-f]{32}\.jpg)", name):
         raise HTTPException(400, "Bad image name")
+    if name.startswith("upload:"):
+        hexid = name[7:39]
+        p = UPLOAD_DIR / f"{hexid}.jpg.enc"
+        mf = UPLOAD_DIR / f"{hexid}.json.enc"
+        if not p.exists() or not mf.exists():
+            raise HTTPException(404, "Image not found")
+        if user.role == "taxpayer":
+            owner = json.loads(read_encrypted(mf))["owner"]
+            iv = db.query(Invoice).filter(Invoice.image_file == name).first()
+            if owner != user.username and not (iv and iv.buyer_tin == user.tin):
+                raise HTTPException(403, "Not your document")
+        audit(db, user, "view_invoice_image", name)
+        return Response(read_encrypted(p), media_type="image/jpeg")
     if user.role == "taxpayer":
         iv = db.query(Invoice).filter(Invoice.image_file == name).first()
         if not iv or iv.buyer_tin != user.tin:
             raise HTTPException(403, "Not your document")
-    p = UPLOAD_DIR / name.split(":", 1)[1] if name.startswith("upload:") else IMG_DIR / name
+    p = IMG_DIR / name
     if not p.exists():
         raise HTTPException(404, "Image not found")
     audit(db, user, "view_invoice_image", name)

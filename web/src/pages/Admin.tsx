@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api, session } from '../lib/api'
 import { RULE_SHORT } from '../lib/format'
-import { Btn, Card, ErrorBox, Spinner, useAsync } from '../components/ui'
+import { Btn, Card, Chip, ErrorBox, Spinner, useAsync } from '../components/ui'
+import { ShieldCheck, ShieldAlert } from 'lucide-react'
 
 const LABELS: Record<string, string> = {
   lane_review_threshold: 'Officer review from score', lane_audit_threshold: 'Audit from score',
@@ -15,6 +16,8 @@ export default function Admin() {
   const isAdmin = user.role === 'admin'
   const s = useAsync<any>(() => api('/admin/settings'), [])
   const log = useAsync<any[]>(() => (isAdmin ? api('/admin/audit-log?limit=200') : Promise.resolve([])), [])
+  const sec = useAsync<any>(() => (isAdmin ? api('/admin/security') : Promise.resolve(null)), [])
+  const [chain, setChain] = useState<any>(null)
   const [form, setForm] = useState<any>(null)
   const [reason, setReason] = useState('')
   const [err, setErr] = useState<unknown>(null)
@@ -69,15 +72,44 @@ export default function Admin() {
           )}
         </Card>
       </div>
+      {isAdmin && sec.data && (
+        <Card title="Security" actions={<Btn tone="ghost" className="py-1! text-xs!" onClick={async () => { setChain(await api('/admin/audit-log/verify')); log.reload() }}>Verify audit-log integrity</Btn>}>
+          {chain && (
+            <div className={`mb-3 rounded-lg px-3 py-2 text-sm flex items-center gap-2 ${chain.ok ? 'bg-fast-soft text-fast' : 'bg-audit-soft text-audit'}`}>
+              {chain.ok ? <ShieldCheck size={16} /> : <ShieldAlert size={16} />}{chain.message}
+            </div>
+          )}
+          <div className="grid md:grid-cols-2 gap-4 text-sm">
+            <dl className="grid grid-cols-2 gap-y-1">
+              <dt className="text-muted">Mode</dt><dd>{sec.data.demo_mode ? <Chip tone="warn">Demo mode</Chip> : <Chip tone="good">Production mode</Chip>}</dd>
+              <dt className="text-muted">2-step login required for</dt><dd>{sec.data.mfa_roles.length ? sec.data.mfa_roles.join(', ') : 'optional (demo)'}</dd>
+              <dt className="text-muted">Idle sign-out</dt><dd>{sec.data.session_idle_minutes} min</dd>
+              <dt className="text-muted">Account lockout</dt><dd>{sec.data.lockout.threshold} failures → {sec.data.lockout.minutes} min</dd>
+              <dt className="text-muted">Malware scanning</dt><dd>{sec.data.malware_scanner === 'disabled' ? <Chip tone="warn">not configured</Chip> : <Chip tone="good">ClamAV</Chip>}</dd>
+              <dt className="text-muted">Active sessions</dt><dd className="num">{sec.data.active_sessions}</dd>
+              <dt className="text-muted">Documents at rest</dt><dd><Chip tone="good">AES-256-GCM</Chip></dd>
+            </dl>
+            <table className="w-full text-xs">
+              <thead className="text-muted text-left"><tr><th className="py-1">User</th><th>Role</th><th>2-step</th><th>Status</th></tr></thead>
+              <tbody>{sec.data.users.map((u: any) => (
+                <tr key={u.username} className="border-t border-line"><td className="py-1">{u.username}</td><td className="text-muted">{u.role}</td>
+                  <td>{u.mfa_enabled ? <span className="text-fast">on</span> : <span className="text-muted">off</span>}</td>
+                  <td>{u.locked ? <span className="text-audit">locked</span> : 'active'}</td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </Card>
+      )}
       {isAdmin && (
-        <Card title="Audit log (latest 200)" pad={false}>
+        <Card title="Audit log (latest 200, hash-chained)" pad={false}>
           <div className="overflow-x-auto max-h-[480px]">
             <table className="w-full text-xs">
-              <thead className="bg-paper text-muted text-left sticky top-0"><tr><th className="px-3 py-2">Time (UTC)</th><th className="px-3 py-2">User</th><th className="px-3 py-2">Role</th><th className="px-3 py-2">Action</th><th className="px-3 py-2">Entity</th><th className="px-3 py-2">Detail</th></tr></thead>
+              <thead className="bg-paper text-muted text-left sticky top-0"><tr><th className="px-3 py-2">Time (UTC)</th><th className="px-3 py-2">User</th><th className="px-3 py-2">Role</th><th className="px-3 py-2">Action</th><th className="px-3 py-2">Entity</th><th className="px-3 py-2">Detail</th><th className="px-3 py-2">IP</th><th className="px-3 py-2">Hash</th></tr></thead>
               <tbody>{log.data?.map((r, i) => (
                 <tr key={i} className="border-t border-line"><td className="px-3 py-1.5 num whitespace-nowrap">{String(r.ts).replace('T', ' ').slice(0, 19)}</td><td className="px-3 py-1.5">{r.username}</td>
                   <td className="px-3 py-1.5 text-muted">{r.role}</td><td className="px-3 py-1.5 font-medium">{r.action}</td><td className="px-3 py-1.5">{r.entity}</td>
-                  <td className="px-3 py-1.5 text-muted max-w-md truncate" title={r.detail}>{r.detail}</td></tr>
+                  <td className="px-3 py-1.5 text-muted max-w-md truncate" title={r.detail}>{r.detail}</td>
+                  <td className="px-3 py-1.5 text-muted num">{r.ip}</td><td className="px-3 py-1.5 font-mono text-muted">{r.hash}</td></tr>
               ))}</tbody>
             </table>
           </div>

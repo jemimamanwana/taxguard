@@ -1,0 +1,14 @@
+# HTTPS reverse proxy. "tls internal" issues a local certificate for localhost;
+# for a real domain replace the site address and remove "tls internal" (Caddy then uses Let's Encrypt).
+{$TG_SITE:localhost} {
+	tls internal
+	encode gzip
+	request_body {
+		max_size 13MB
+	}
+	reverse_proxy api:8000
+	header -Server
+}
+http:// {
+	redir https://{host}{uri} permanent
+}

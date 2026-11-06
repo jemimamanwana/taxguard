@@ -1,26 +1,71 @@
+# docker compose up --build                  -> https://localhost  (demo mode)
+# docker compose --profile scan up --build   -> also starts ClamAV malware scanning
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  restart: unless-stopped
+
 services:
   db:
-    image: postgres:16-alpine
+    <<: *hardening
+    image: postgres:16.4-alpine
+    cap_add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]  # postgres needs these to init its volume
     environment:
-      POSTGRES_USER: lens
-      POSTGRES_PASSWORD: lens
-      POSTGRES_DB: lens
+      POSTGRES_USER: taxguard
+      POSTGRES_PASSWORD: ${TG_DB_PASSWORD:-change-me-db-password}
+      POSTGRES_DB: taxguard
     volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [backend]          # not published to the host
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U lens"]
+      test: ["CMD-SHELL", "pg_isready -U taxguard"]
       interval: 3s
       retries: 20
+
   api:
+    <<: *hardening
     build: .
+    read_only: true
+    tmpfs: ["/tmp"]
     depends_on:
       db: { condition: service_healthy }
     environment:
-      DATABASE_URL: postgresql+psycopg://lens:lens@db:5432/lens
-      LL_JWT_SECRET: change-me-for-anything-but-a-demo
+      DATABASE_URL: postgresql+psycopg://taxguard:${TG_DB_PASSWORD:-change-me-db-password}@db:5432/taxguard
+      LL_DEMO_MODE: ${LL_DEMO_MODE:-true}
+      LL_TRUSTED_HOSTS: ${TG_SITE:-localhost},127.0.0.1
+      LL_ALLOWED_ORIGINS: https://${TG_SITE:-localhost}
+      LL_CLAMAV_HOST: ${LL_CLAMAV_HOST:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       LL_CLAUDE_MODEL: ${LL_CLAUDE_MODEL:-claude-opus-5-5}
-    volumes: [lensdata:/app/data]
-    ports: ["8000:8000"]
+    volumes:
+      - tgdata:/app/data            # generated data, encrypted uploads, keys (data/.secrets)
+      - tgeval:/app/eval/output
+    networks: [backend, frontend]   # no published port: only reachable through the proxy
+
+  proxy:
+    <<: *hardening
+    image: caddy:2.8.4-alpine
+    cap_add: ["NET_BIND_SERVICE"]
+    depends_on: [api]
+    environment:
+      TG_SITE: ${TG_SITE:-localhost}
+    ports: ["443:443", "80:80"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+    networks: [frontend]
+
+  clamav:
+    image: clamav/clamav:1.4.1
+    profiles: ["scan"]
+    networks: [backend]
+    restart: unless-stopped
+
 volumes:
   pgdata:
-  lensdata:
+  tgdata:
+  tgeval:
+  caddydata:
+
+networks:
+  backend: { internal: true }   # db + clamav have no internet / host exposure
+  frontend: {}
