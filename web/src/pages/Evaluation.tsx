@@ -1,38 +1,13 @@
-import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '../lib/api'
-import { Mshort, pct, period } from '../lib/format'
-import { Card, ErrorBox, LANE_COLOR, PageHeader, Spinner, useAsync } from '../components/ui'
+import { Mshort, pct } from '../lib/format'
+import { AuthImage, Card, ErrorBox, Spinner, Stat, useAsync } from '../components/ui'
 
 const SCEN: Record<string, string> = {
-  normal: 'Ordinary taxpayer, occasional refund', exporter: 'Exporter with zero-rated sales', seasonal: 'Seasonal FMCG wholesaler',
-  capital_newbiz: 'New business buying equipment', mne_armslength: 'Multinational subsidiary at arm’s length',
-  incomplete_records: 'Exporter with missing records', demo_exporter: 'Demo case 1, exporter', demo_newbiz: 'Demo case 2, new distributor',
+  normal: 'Ordinary taxpayer (occasional refund)', exporter: 'Exporter – zero-rated sales', seasonal: 'Seasonal FMCG wholesaler',
+  capital_newbiz: 'New business – capital purchases', mne_armslength: 'MNE subsidiary – arm’s length',
   abuse_unsupported: 'Input VAT without invoices', abuse_phantom: 'Phantom supplier invoices', abuse_duplicate: 'Duplicate invoices',
-  abuse_reverse_charge: 'Missing reverse-charge VAT', abuse_profit_shift: 'Profit shifting to a low-tax sister', abuse_low_margin: 'Low margin from intra-group buying',
-  demo_abuse: 'Demo case 3, retail group',
-}
-
-/** One measure, two bars: TaxGuard against the "review the biggest claims" baseline. */
-function Compare({ label, help, ours, base, fmt = (x: number) => pct(x) }: { label: string; help: string; ours: number; base: number; fmt?: (x: number) => string }) {
-  const top = Math.max(ours, base, 1e-9)
-  return (
-    <div className="py-5 first:pt-0 last:pb-0 grid md:grid-cols-[16rem_1fr] gap-x-8 gap-y-3">
-      <div>
-        <div className="font-semibold">{label}</div>
-        <div className="text-sm text-muted mt-0.5 leading-relaxed">{help}</div>
-      </div>
-      <div className="space-y-2 self-center">
-        <div className="flex items-center gap-3">
-          <div className="flex-1 h-3 bg-paper rounded-full overflow-hidden"><div className="h-full rounded-full bg-brand" style={{ width: `${(ours / top) * 100}%` }} /></div>
-          <span className="num font-semibold w-20 text-right">{fmt(ours)}</span><span className="text-xs text-muted w-20">TaxGuard</span>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="flex-1 h-3 bg-paper rounded-full overflow-hidden"><div className="h-full rounded-full bg-line-strong" style={{ width: `${(base / top) * 100}%` }} /></div>
-          <span className="num text-muted w-20 text-right">{fmt(base)}</span><span className="text-xs text-muted w-20">Baseline</span>
-        </div>
-      </div>
-    </div>
-  )
+  abuse_reverse_charge: 'Missing reverse-charge VAT', abuse_profit_shift: 'Profit shifting to low-tax sister', abuse_low_margin: 'Low margin / intra-group purchases',
+  incomplete_records: 'Exporter with missing / contradictory records', demo_exporter: 'Demo 1 – exporter', demo_newbiz: 'Demo 2 – new distributor', demo_abuse: 'Demo 3 – retail group',
 }
 
 export default function Evaluation() {
@@ -40,86 +15,75 @@ export default function Evaluation() {
   if (loading) return <Spinner />
   if (error) return <ErrorBox error={error} />
   const m = r.model, b = r.baseline_same_volume, inv = r.invoices
-  const ds = r.dataset
   return (
-    <div className="space-y-6">
-      <PageHeader title="Evidence"
-        sub={<>Tested on {ds.claims.toLocaleString()} labelled synthetic claims ({ds.abusive_claims} abusive) from {period(ds.periods.slice(0, 7))} to {period(ds.periods.slice(-7))}.
-          The baseline reviews every claim above M {Math.round(b.threshold).toLocaleString()}, so both flag the same {b.flagged} claims.</>} />
-
-      <Card title="TaxGuard against reviewing the biggest claims">
-        <div className="divide-y divide-line">
-          <Compare label="Precision" help="Of the claims flagged, how many were really abusive." ours={m.precision} base={b.precision} />
-          <Compare label="Recall" help="Of all abusive claims, how many were caught." ours={m.recall} base={b.recall} />
-          <Compare label="Legitimate refunds fast-tracked" help="Claims with complete records that were paid without delay." ours={r.legit_fast_track_rate_complete_records} base={1 - b.false_positive_rate} />
-          <Compare label="Abusive refund value flagged" help={`Out of ${Mshort(r.abusive_value_total)} claimed abusively.`} ours={r.abusive_value_flagged_model} base={r.abusive_value_flagged_baseline} fmt={Mshort} />
-        </div>
-      </Card>
-
-      <dl className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-5 px-1">
-        {[
-          ['Flags explained in plain language', pct(r.explainability.explained_share), `${r.explainability.flags_fired.toLocaleString()} flags checked`],
-          ['Phantom-supplier invoices caught', `${inv.phantom_caught} of ${inv.phantom_invoices}`, `${inv.genuine_flagged_nomatch} genuine invoices wrongly flagged`],
-          ['Duplicate invoices caught', `${inv.duplicates_caught} of ${inv.duplicate_invoices}`, `including ${inv.altered_number_caught} with an altered number; ${inv.duplicate_false_alarms} false alarms`],
-          ['Case page response', `${r.performance.case_view.median_ms} ms`, `median; p95 ${r.performance.case_view.p95_ms} ms on one laptop`],
-        ].map(([l, v, s]) => (
-          <div key={l}><dt className="text-sm text-muted">{l}</dt><dd className="text-2xl font-semibold num mt-1">{v}</dd><dd className="text-xs text-faint mt-1 leading-relaxed">{s}</dd></div>
-        ))}
-      </dl>
-
-      <div className="grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-6">
-        <Card title="Choosing the review threshold">
-          <p className="text-sm text-muted -mt-1 mb-4">Raising the threshold flags fewer claims: precision holds, recall falls. TaxGuard uses 15.</p>
-          <div className="h-64">
-            <ResponsiveContainer>
-              <LineChart data={r.threshold_sweep} margin={{ left: 0, right: 8, top: 4 }}>
-                <CartesianGrid stroke="#eef1f5" vertical={false} />
-                <XAxis dataKey="threshold" tick={{ fontSize: 11, fill: '#8a96a8' }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={(v: number) => pct(v)} tick={{ fontSize: 11, fill: '#8a96a8' }} width={44} axisLine={false} tickLine={false} domain={[0, 1]} />
-                <Tooltip formatter={(v: number) => pct(v, 1)} labelFormatter={(t: number) => `Threshold ${t}`} />
-                <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
-                <ReferenceLine x={15} stroke="#0a2a8c" strokeDasharray="3 3" />
-                <Line dataKey="precision" name="Precision" stroke="#0a2a8c" strokeWidth={2} dot={false} isAnimationActive={false} />
-                <Line dataKey="recall" name="Recall" stroke={LANE_COLOR.audit} strokeWidth={2} dot={false} isAnimationActive={false} />
-                <Line dataKey="legit_fast_track_rate" name="Legitimate fast-tracked" stroke={LANE_COLOR.fast_track} strokeWidth={2} dot={false} isAnimationActive={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold">Performance & evidence</h1>
+        <p className="text-sm text-muted max-w-3xl">Scored on {r.dataset.claims.toLocaleString()} labelled synthetic claims ({r.dataset.abusive_claims} abusive) from {r.dataset.taxpayers} taxpayers,
+          {` ${r.dataset.periods}`}. Baseline = “review every claim above M {Math.round(b.threshold).toLocaleString()}”, set to flag the same number of claims as TaxGuard.</p>
+      </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Stat label="Precision (flagged claims that are abusive)" value={pct(m.precision)} sub={`baseline ${pct(b.precision)}`} tone="brand" />
+        <Stat label="Recall (abusive claims caught)" value={pct(m.recall)} sub={`baseline ${pct(b.recall)}`} tone="brand" />
+        <Stat label="Legit refunds fast-tracked (complete records)" value={pct(r.legit_fast_track_rate_complete_records)} sub={`${pct(r.legit_fast_track_rate)} incl. records requests · baseline ${pct(1 - b.false_positive_rate)}`} tone="fast" />
+        <Stat label="Abusive refund value flagged" value={Mshort(r.abusive_value_flagged_model)} sub={`baseline ${Mshort(r.abusive_value_flagged_baseline)} of ${Mshort(r.abusive_value_total)}`} tone="audit" />
+      </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Stat label="Flags with a plain-language explanation" value={pct(r.explainability.explained_share)} sub={`${r.explainability.flags_fired.toLocaleString()} flags fired`} />
+        <Stat label="Claims sent for missing records" value={r.records_requested.claims} sub={`${r.records_requested.abusive_among_them} abusive – a document request, not a risk flag`} />
+        <Stat label="Case view response (median / p95)" value={`${r.performance.case_view.median_ms} ms`} sub={`p95 ${r.performance.case_view.p95_ms} ms · queue ${r.performance.queue.median_ms} ms`} />
+        <Stat label="Overall incl. records requests" value={`P ${pct(r.model_incl_records_requests.precision)}`} sub={`recall ${pct(r.model_incl_records_requests.recall)} · ${r.model_incl_records_requests.flagged} claims to review/audit`} />
+      </div>
+      <div className="grid lg:grid-cols-2 gap-4">
+        <Card title="Model vs amount-based baseline"><AuthImage path="/eval/charts/model_vs_baseline.png" alt="Model vs baseline chart" className="w-full" /></Card>
+        <Card title="Threshold sensitivity"><AuthImage path="/eval/charts/threshold_sensitivity.png" alt="Threshold sensitivity chart" className="w-full" /></Card>
+      </div>
+      <div className="grid lg:grid-cols-3 gap-4">
+        <Card title="Confusion matrix (any flag = review or audit)">
+          <table className="w-full text-sm num text-center">
+            <thead><tr className="text-xs text-muted"><th /><th>Flagged</th><th>Fast-tracked</th></tr></thead>
+            <tbody>
+              <tr><th className="text-left text-xs text-muted py-2">Abusive</th><td className="bg-fast-soft font-semibold">{m.tp}</td><td className="bg-audit-soft">{m.fn}</td></tr>
+              <tr><th className="text-left text-xs text-muted py-2">Legitimate</th><td className="bg-review-soft">{m.fp}</td><td className="bg-fast-soft font-semibold">{m.tn}</td></tr>
+            </tbody>
+          </table>
+          <div className="text-xs text-muted mt-2">F1 {m.f1} vs baseline {b.f1}. Audit lane alone: precision {pct(r.model_audit_lane.precision)}, recall {pct(r.model_audit_lane.recall)}.</div>
+        </Card>
+        <Card title="Invoice-level detection">
+          <ul className="text-sm space-y-1.5">
+            <li>Phantom-supplier invoices caught: <b className="num">{inv.phantom_caught}/{inv.phantom_invoices}</b> ({pct(inv.phantom_recall)}); genuine invoices wrongly flagged: <b>{inv.genuine_flagged_nomatch}</b></li>
+            <li>Duplicate invoices caught: <b className="num">{inv.duplicates_caught}/{inv.duplicate_invoices}</b> ({pct(inv.duplicate_recall)}); false alarms: <b>{inv.duplicate_false_alarms}</b></li>
+            <li>Altered-number copies caught: <b className="num">{inv.altered_number_caught}/{inv.altered_number_copies}</b></li>
+          </ul>
+          {r.ocr ? (
+            <div className="mt-3 text-sm border-t border-line pt-2">
+              <b>OCR ({r.ocr.extractor}, {r.ocr.images} images):</b> field accuracy {pct(r.ocr.field_accuracy, 1)}, fully automatic {pct(r.ocr.fully_automatic_rate)},
+              wrong-but-confident {r.ocr.confident_errors} field(s); ~${r.ocr.cost_per_invoice_usd?.toFixed(4)} per invoice.
+            </div>
+          ) : <div className="mt-3 text-xs text-muted border-t border-line pt-2">OCR accuracy: run <code>python -m eval.ocr_eval</code> with an API key to add field-level results.</div>}
         </Card>
         <Card title="Known limitations">
-          <ul className="text-sm text-muted space-y-3 leading-relaxed">
-            <li>The data is synthetic and we designed its abuse patterns, so real-world results will be lower. A shadow pilot is the real test.</li>
-            <li>Thresholds were tuned on this same data. They need re-calibrating on pilot data.</li>
-            <li>The supplier check needs invoice-level sales listings or e-invoicing; return totals alone are weaker.</li>
-            <li>Small input-VAT inflation (under a 10% gap) is the main miss: {r.errors.false_negatives_by_scenario.abuse_unsupported ?? 0} claims.</li>
-            <li>{r.records_requested.claims} legitimate claims went to review only to request missing records. Counting them, precision is {pct(r.model_incl_records_requests.precision)}.</li>
+          <ul className="text-xs text-muted space-y-1.5 list-disc pl-4">
+            <li>Synthetic data: abuse patterns are ones we designed, so real-world precision/recall will be lower. Shadow-mode pilot needed.</li>
+            <li>Lane thresholds were set on this same dataset – risk of over-fitting; re-calibrate on pilot data.</li>
+            <li>Supplier cross-match needs invoice-level sales listings or e-invoicing; with only return totals it weakens.</li>
+            <li>Perceptual image hash alone can’t separate re-photos from different invoices on one template – duplicates are confirmed with field matching.</li>
+            <li>Low-intensity input-VAT inflation (&lt;10% gap) is the main source of missed abuse ({r.errors.false_negatives_by_scenario.abuse_unsupported ?? 0} claims).</li>
+            <li>Legitimate claims sent to review are mostly one-document capital-asset checks or missing-records requests, by design.</li>
+            <li>Response times measured on one laptop ({r.performance.environment}) – not a production benchmark.</li>
           </ul>
         </Card>
       </div>
-
-      <Card title="Where each kind of claim lands">
+      <Card title="Where each scenario lands">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-xs text-faint text-left"><tr>
-              <th className="py-2 font-normal">Scenario</th><th className="text-right font-normal">Claims</th><th className="font-normal pl-8 w-1/2">Lanes</th>
-            </tr></thead>
+            <thead className="text-xs text-muted text-left"><tr><th className="py-1.5">Scenario</th><th className="text-right">Claims</th><th className="text-right">Abusive share</th><th className="text-right">Fast-track</th><th className="text-right">Review</th><th className="text-right">Audit</th></tr></thead>
             <tbody>{Object.entries(r.by_scenario).sort((a: any, b: any) => a[1].abusive - b[1].abusive).map(([k, v]: any) => (
-              <tr key={k} className="border-t border-line">
-                <td className="py-3">{SCEN[k] ?? k}{v.abusive > 0.5 && <span className="text-xs text-audit ml-2">abusive</span>}</td>
-                <td className="text-right num text-muted">{v.claims}</td>
-                <td className="pl-8">
-                  <div className="flex h-2 rounded-full overflow-hidden bg-paper" title={`Fast-track ${pct(v.fast_track)}, review ${pct(v.review)}, audit ${pct(v.audit)}`}>
-                    <div style={{ width: pct(v.fast_track, 1), background: LANE_COLOR.fast_track }} />
-                    <div style={{ width: pct(v.review, 1), background: LANE_COLOR.review }} />
-                    <div style={{ width: pct(v.audit, 1), background: LANE_COLOR.audit }} />
-                  </div>
-                </td>
-              </tr>
+              <tr key={k} className="border-t border-line num"><td className="py-1.5">{SCEN[k] ?? k}</td><td className="text-right">{v.claims}</td><td className="text-right">{pct(v.abusive)}</td>
+                <td className="text-right text-fast">{pct(v.fast_track)}</td><td className="text-right text-review">{pct(v.review)}</td><td className="text-right text-audit">{pct(v.audit)}</td></tr>
             ))}</tbody>
           </table>
         </div>
-        <p className="text-xs text-faint mt-4">Bars show the share of each scenario's claims sent to fast-track (green), officer review (ochre) and audit (red).
-          {r.ocr ? ` Invoice reading: ${pct(r.ocr.field_accuracy, 1)} field accuracy on ${r.ocr.images} images.` : ' Invoice-reading accuracy is added once eval/ocr_eval.py runs with an API key.'}</p>
       </Card>
     </div>
   )

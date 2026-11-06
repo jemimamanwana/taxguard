@@ -36,7 +36,6 @@ export default function InvoiceScanner({ claimId, samples = true, text = EN, onA
   const [ext, setExt] = useState<{ claude: boolean; tesseract: boolean } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const camRef = useRef<HTMLInputElement>(null)
-  const [drag, setDrag] = useState(false)
 
   useEffect(() => {
     api('/invoices/extractors').then(setExt).catch(() => {})
@@ -81,51 +80,31 @@ export default function InvoiceScanner({ claimId, samples = true, text = EN, onA
     } catch (e) { setErr(e) } finally { setBusy(false) }
   }
 
-  // four curated samples: one clean, one capital purchase, and the last two of the suspicious retail claim
-  const by = (pfx: string) => sampleList.filter(x => x.label.startsWith(pfx))
-  const curated = [
-    ...by('Exporter').slice(0, 1).map(x => ({ ...x, title: 'Exporter invoice', note: 'A routine purchase by a textile exporter' })),
-    ...by('New distributor').slice(-1).map(x => ({ ...x, title: 'Equipment invoice', note: 'Warehouse equipment for a new business' })),
-    ...by('Retail group').slice(-2).map((x, i) => ({ ...x, title: `Retail group invoice ${i ? 'B' : 'A'}`, note: 'From a claim currently in the audit lane' })),
-  ]
   const ch = res?.checks
   return (
     <div className="space-y-4">
-      <input ref={fileRef} type="file" accept="image/jpeg,image/png,application/pdf" className="hidden" onChange={e => e.target.files?.[0] && run(e.target.files[0])} />
-      <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => e.target.files?.[0] && run(e.target.files[0])} />
-      {!res && !busy && (
-        <div onDragOver={e => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
-          onDrop={e => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files?.[0]; if (f) run(f) }}
-          className={`rounded-xl border-2 border-dashed px-6 py-12 text-center transition-colors ${drag ? 'border-brand bg-brand-soft' : 'border-line-strong'}`}>
-          <p className="text-base font-semibold">Drop an invoice here</p>
-          <p className="text-sm text-muted mt-1">JPG, PNG or PDF up to 12 MB. Photos are compressed on your device first.</p>
-          <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <Btn onClick={() => camRef.current?.click()}><Camera size={16} />{text.camera}</Btn>
-            <Btn tone="ghost" onClick={() => fileRef.current?.click()}><Upload size={16} />{text.pick}</Btn>
-          </div>
-        </div>
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {ext && (
-          <p className="text-xs text-faint flex items-center gap-1.5"><Cpu size={13} />
-            {ext.claude ? 'Read by Claude vision' : 'Claude vision is off (no API key)'}, with {ext.tesseract ? 'Tesseract OCR' : 'manual entry'} as the offline fallback.
-          </p>
-        )}
+      <div className="flex flex-wrap gap-2 items-center">
+        <input ref={fileRef} type="file" accept="image/jpeg,image/png,application/pdf" className="hidden" onChange={e => e.target.files?.[0] && run(e.target.files[0])} />
+        <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => e.target.files?.[0] && run(e.target.files[0])} />
+        <Btn onClick={() => camRef.current?.click()}><Camera size={16} />{text.camera}</Btn>
+        <Btn tone="ghost" onClick={() => fileRef.current?.click()}><Upload size={16} />{text.pick}</Btn>
         {!claimId && (
-          <label className="text-sm text-muted flex items-center gap-2">Attach to claim
-            <input value={target} onChange={e => setTarget(e.target.value.replace(/\D/g, ''))} className="w-24 rounded-lg border border-line-strong px-2.5 py-1.5 num text-ink" placeholder="number" />
+          <label className="text-sm flex items-center gap-2 ml-auto">Claim #
+            <input value={target} onChange={e => setTarget(e.target.value.replace(/\D/g, ''))} className="w-24 rounded-lg border border-line px-2 py-1.5 num" placeholder="optional" />
           </label>
         )}
       </div>
-      {samples && curated.length > 0 && !res && !busy && (
+      {ext && (
+        <div className="text-xs text-muted flex items-center gap-1.5"><Cpu size={13} />
+          Reader: {ext.claude ? 'Claude vision (primary)' : 'Claude vision unavailable – no API key'} · offline fallback: {ext.tesseract ? 'Tesseract OCR' : 'manual entry'}
+        </div>
+      )}
+      {samples && sampleList.length > 0 && !res && !busy && (
         <div>
-          <p className="text-sm font-semibold">No invoice to hand? Try a sample</p>
-          <div className="mt-3 grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {curated.map(s => (
-              <button key={s.file} onClick={() => pickSample(s)} className="text-left rounded-lg border border-line px-4 py-3 hover:border-brand hover:bg-brand-soft/40 transition-colors">
-                <span className="flex items-center gap-2 text-sm font-medium"><FileImage size={15} className="text-brand" />{s.title}</span>
-                <span className="block text-xs text-muted mt-1">{s.note}</span>
-              </button>
+          <div className="text-xs font-semibold text-muted uppercase tracking-wide mb-1.5">Or try a sample invoice photo</div>
+          <div className="flex flex-wrap gap-1.5">
+            {sampleList.slice(0, 16).map(s => (
+              <button key={s.file} onClick={() => pickSample(s)} className="text-xs rounded-md ring-1 ring-line bg-white hover:ring-brand px-2 py-1 inline-flex items-center gap-1"><FileImage size={13} />{s.label}</button>
             ))}
           </div>
         </div>
@@ -148,7 +127,7 @@ export default function InvoiceScanner({ claimId, samples = true, text = EN, onA
               {res.fallback_reason && <span className="text-xs text-muted">({res.fallback_reason})</span>}
             </div>
             <div>
-              <div className="text-sm font-semibold mb-2">{text.fields}</div>
+              <div className="text-xs font-semibold text-muted uppercase tracking-wide mb-1.5">{text.fields}</div>
               <div className="grid sm:grid-cols-2 gap-2">
                 {ORDER.map(k => {
                   const f = res.fields[k]
@@ -166,7 +145,7 @@ export default function InvoiceScanner({ claimId, samples = true, text = EN, onA
               {res.legibility_notes && <div className="text-xs text-muted mt-1.5">Note: {res.legibility_notes}</div>}
             </div>
             <div>
-              <div className="text-sm font-semibold mb-2">{text.checks}</div>
+              <div className="text-xs font-semibold text-muted uppercase tracking-wide mb-1.5">{text.checks}</div>
               <ul className="space-y-1">
                 <Check ok={ch.arithmetic_ok}>Net + VAT = total</Check>
                 <Check ok={ch.vat_rate_ok}>VAT rate {(ch.vat_rate * 100).toFixed(1)}% is an applicable rate</Check>

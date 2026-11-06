@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, session } from '../lib/api'
 import { RULE_SHORT } from '../lib/format'
-import { Btn, Card, Chip, ErrorBox, PageHeader, Spinner, useAsync } from '../components/ui'
+import { Btn, Card, Chip, ErrorBox, Spinner, useAsync } from '../components/ui'
 import { ShieldCheck, ShieldAlert } from 'lucide-react'
 
 const LABELS: Record<string, string> = {
@@ -35,11 +35,14 @@ export default function Admin() {
 
   if (s.loading || !form) return <Spinner />
   return (
-    <div className="space-y-6">
-      <PageHeader title="Rules and audit log" sub={isAdmin ? 'Changes re-score every claim and are recorded in the audit log with your reason.' : 'Read-only for risk analysts. An administrator applies changes.'} />
-      <div className="grid lg:grid-cols-2 gap-6">
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold">Rules, thresholds & audit log</h1>
+        <p className="text-sm text-muted">{isAdmin ? 'Changes re-score every claim and are recorded in the audit log with your reason.' : 'Read-only for risk analysts – an administrator applies changes.'}</p>
+      </div>
+      <div className="grid lg:grid-cols-2 gap-4">
         <Card title="Lane thresholds & rule parameters">
-          <div className="grid sm:grid-cols-2 gap-4">
+          <div className="grid sm:grid-cols-2 gap-3">
             {Object.keys(LABELS).map(k => (
               <label key={k} className="text-xs text-muted">{LABELS[k]}
                 <input type="number" step="any" disabled={!isAdmin} value={form[k]} onChange={e => setForm({ ...form, [k]: Number(e.target.value) })}
@@ -49,9 +52,9 @@ export default function Admin() {
           </div>
         </Card>
         <Card title="Rule weights (maximum points)">
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {Object.entries(form.weights).map(([k, v]: any) => (
-              <label key={k} className="text-xs text-muted">{k} {RULE_SHORT[k]}
+              <label key={k} className="text-xs text-muted">{k} · {RULE_SHORT[k]}
                 <input type="number" disabled={!isAdmin} value={v} onChange={e => setForm({ ...form, weights: { ...form.weights, [k]: Number(e.target.value) } })}
                   className="mt-1 w-full rounded-lg border border-line px-2 py-1.5 text-sm text-ink num disabled:bg-paper" />
               </label>
@@ -76,7 +79,7 @@ export default function Admin() {
               {chain.ok ? <ShieldCheck size={16} /> : <ShieldAlert size={16} />}{chain.message}
             </div>
           )}
-          <div className="grid md:grid-cols-2 gap-6 text-sm">
+          <div className="grid md:grid-cols-2 gap-4 text-sm">
             <dl className="grid grid-cols-2 gap-y-1">
               <dt className="text-muted">Mode</dt><dd>{sec.data.demo_mode ? <Chip tone="warn">Demo mode</Chip> : <Chip tone="good">Production mode</Chip>}</dd>
               <dt className="text-muted">2-step login required for</dt><dd>{sec.data.mfa_roles.length ? sec.data.mfa_roles.join(', ') : 'optional (demo)'}</dd>

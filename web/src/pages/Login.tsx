@@ -50,21 +50,15 @@ export default function Login() {
       <div className="hidden md:flex flex-col justify-between bg-brand text-white p-10">
         <Logo light />
         <div>
-          <h1 className="text-3xl font-semibold leading-tight max-w-md tracking-tight">Pay legitimate VAT refunds faster. Catch abusive ones with evidence.</h1>
-          <dl className="mt-10 space-y-5 max-w-sm">
-            {[
-              ['#6fd39c', 'Fast-track', 'Legitimate refunds, cleared for quick payment.'],
-              ['#f2c46b', 'Officer review', 'One or two specific items for an officer to check.'],
-              ['#ff8f8f', 'Audit', 'An evidence pack, ready for Special Sectors.'],
-            ].map(([c, t, d]) => (
-              <div key={t} className="flex gap-4">
-                <span className="mt-1.5 w-2.5 h-2.5 rounded-full shrink-0" style={{ background: c }} />
-                <div><dt className="font-semibold">{t}</dt><dd className="text-sm text-white/70 mt-0.5">{d}</dd></div>
-              </div>
-            ))}
-          </dl>
+          <h1 className="text-3xl font-semibold leading-tight max-w-md">Pay legitimate VAT refunds faster. Catch abusive ones with evidence.</h1>
+          <ul className="mt-6 space-y-2 text-white/85 text-sm max-w-md">
+            <li>• Every claim scored into <b>Fast-track</b>, <b>Officer review</b> or <b>Audit</b></li>
+            <li>• Every flag explained in plain language, with the evidence behind it</li>
+            <li>• Invoices read from photos and cross-matched with supplier declarations</li>
+            <li>• Multinational group structures and intra-group charges made visible</li>
+          </ul>
         </div>
-        <div className="text-xs text-white/60 flex items-center gap-1.5"><Lock size={12} />Encrypted sessions and 2-step login. Synthetic data only.</div>
+        <div className="text-xs text-white/60 flex items-center gap-1.5"><Lock size={12} />Encrypted sessions · 2-step login · every action audit-logged · synthetic data only</div>
       </div>
       <div className="flex items-center justify-center p-6">
         <div className="w-full max-w-sm">
@@ -82,7 +76,7 @@ export default function Login() {
               </form>
               {cfg.data?.demo_mode && (demo.data?.length ?? 0) > 0 && (
                 <div className="mt-8">
-                  <div className="text-sm font-semibold">Demo accounts</div><p className="text-xs text-muted mt-0.5">Password: demo</p>
+                  <div className="text-xs font-semibold text-muted uppercase tracking-wide">Demo accounts (password: demo)</div>
                   <div className="mt-2 grid gap-1.5">
                     {demo.data!.map(u => (
                       <button key={u.username} onClick={() => login(u.username, 'demo')}
