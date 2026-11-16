@@ -1,7 +1,14 @@
 @import "tailwindcss";
+@import "@fontsource/atkinson-hyperlegible-next/400.css";
+@import "@fontsource/atkinson-hyperlegible-next/400-italic.css";
+@import "@fontsource/atkinson-hyperlegible-next/600.css";
+@import "@fontsource/atkinson-hyperlegible-next/700.css";
+@import "@fontsource-variable/bricolage-grotesque/wght.css";
 
 @theme {
-  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  /* Atkinson Hyperlegible: designed for low-vision readers - clear letterforms for everyone */
+  --font-sans: "Atkinson Hyperlegible Next", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Atkinson Hyperlegible Next", system-ui, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   --color-ink: #0f1b2d;
   --color-muted: #5b6b80;
@@ -22,6 +29,16 @@
 html, body, #root { height: 100%; }
 body { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 .num { font-variant-numeric: tabular-nums; }
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.01em; }
+:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+
+/* Landing: claim slips settle into their lanes once on load */
+@keyframes slip-in { from { opacity: 0; transform: translateY(-18px) rotate(-1.5deg); } to { opacity: 1; transform: none; } }
+.landing .slip { animation: slip-in 600ms cubic-bezier(.2,.8,.2,1) both; }
+@keyframes solve-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.solve-in { animation: solve-in 320ms cubic-bezier(.2,.8,.2,1) both; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { .landing .slip, .solve-in { animation: none; } html { scroll-behavior: auto; } }
 
 @media print {
   .no-print { display: none !important; }

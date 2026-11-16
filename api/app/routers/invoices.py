@@ -16,7 +16,7 @@ from ..crypto import ScannerUnavailable, malware_scan, read_encrypted, write_enc
 from ..datastore import get_store, invalidate
 from ..db import get_db
 from ..models import Claim, Invoice, User
-from ..ocr import claude_extractor, tesseract_extractor
+from ..ocr import claude_extractor, rapid_extractor, tesseract_extractor
 from ..ocr.pipeline import build_result, extract_fields
 from ..security import audit, current_user, require
 
@@ -81,7 +81,8 @@ def _claim_for(db, claim_id, user) -> Claim | None:
 
 @router.get("/extractors")
 def extractors(user: User = Depends(current_user)):
-    return {"claude": claude_extractor.available(), "tesseract": tesseract_extractor.tesseract_available()}
+    return {"claude": claude_extractor.available(), "rapidocr": rapid_extractor.available(),
+            "tesseract": tesseract_extractor.tesseract_available()}
 
 
 @router.post("/scan")
@@ -109,7 +110,8 @@ async def scan(file: UploadFile = File(...), claim_id: int | None = Form(None), 
     write_encrypted(UPLOAD_DIR / f"{upload_id}.json.enc", json.dumps(meta, default=str).encode())
     store = get_store()
     res = build_result(extraction, data, store, claim_period=c.period if c else None,
-                       buyer_tin_hint=c.tin if c else (user.tin if user.role == "taxpayer" else None))
+                       buyer_tin_hint=c.tin if c else (user.tin if user.role == "taxpayer" else None),
+                       claim_id=c.claim_id if c else None)
     res["upload_id"] = upload_id
     res["file_type"] = kind
     audit(db, user, "invoice_scan", f"upload:{upload_id}",
@@ -138,7 +140,10 @@ def confirm(body: ConfirmIn, db: Session = Depends(get_db), user: User = Depends
     data = read_encrypted(img)
     extraction = meta["extraction"]
     store = get_store()
-    res = build_result(extraction, data, store, claim_period=c.period, buyer_tin_hint=c.tin, overrides=body.fields)
+    res = build_result(extraction, data, store, claim_period=c.period, buyer_tin_hint=c.tin, overrides=body.fields,
+                       claim_id=c.claim_id)
+    if res["checks"].get("on_file"):
+        raise HTTPException(409, f"This invoice is already attached to claim #{c.claim_id} as invoice #{res['checks']['on_file']}")
     f = {k: v["value"] for k, v in res["fields"].items()}
 
     def num(x):
