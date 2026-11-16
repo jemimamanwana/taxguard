@@ -5,7 +5,6 @@ Ground-truth files are deliberately NOT loaded (they are for offline evaluation 
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import sys
 import time
@@ -18,14 +17,23 @@ from .datastore import get_store, invalidate
 from .db import Base, SessionLocal, engine
 
 JSON_CAST = "::json" if engine.dialect.name == "postgresql" else ""
-from .models import AuditLog, Claim, Setting, User
+from .config import DEMO_MODE, SECRETS_DIR
+from .crypto import hash_password
+from .models import Claim, Setting, User
+from .security import audit
 from .ocr.imagehash import hash_file
 from .ocr.validate import InvoiceIndex, check_invoice
 from .scoring.engine import score_all
 
 
-def hash_pw(pw: str, salt: str) -> str:
-    return hashlib.sha256(f"{salt}:{pw}".encode()).hexdigest()
+def initial_password(username: str, created: dict) -> str:
+    """Demo mode: 'demo'. Otherwise a random 20-char password, shown once and saved owner-only."""
+    if DEMO_MODE:
+        return "demo"
+    import secrets
+    pw = secrets.token_urlsafe(15)
+    created[username] = pw
+    return pw
 
 
 def load_settings(db) -> dict:
@@ -124,12 +132,26 @@ def main(images: bool = True):
         print(f"loaded {table:<20} {len(df):>6}")
 
     db = SessionLocal()
+    created: dict[str, str] = {}
     for u, name, role, tin in USERS:
-        db.add(User(username=u, full_name=name, role=role, password_hash=hash_pw("demo", u), tin=tin))
+        db.add(User(username=u, full_name=name, role=role, password_hash=hash_password(initial_password(u, created)), tin=tin))
     demo = json.loads((DATA_DIR / "demo_cases.json").read_text())
     for uname, key in [("maluti", "ordinary_fast_track"), ("senqu", "exception_capital"), ("thababosiu", "human_review_abuse")]:
         db.add(User(username=uname, full_name=f"Taxpayer portal ({uname})", role="taxpayer",
-                    password_hash=hash_pw("demo", uname), tin=demo[key]))
+                    password_hash=hash_password(initial_password(uname, created)), tin=demo[key]))
+    if created:
+        SECRETS_DIR.mkdir(parents=True, exist_ok=True)
+        f = SECRETS_DIR / "initial_passwords.txt"
+        f.write_text("\n".join(f"{k}\t{v}" for k, v in created.items()) + "\n", encoding="utf-8")
+        try:
+            import os
+            os.chmod(f, 0o600)
+        except OSError:
+            pass
+        print(f"\nInitial passwords (shown once, also saved owner-only to {f}):")
+        for k, v in created.items():
+            print(f"  {k:<12} {v}")
+        print("Officer roles must set up 2-step login on first sign-in.\n")
     db.add(Setting(key="scoring", value=DEFAULT_SETTINGS))
     db.commit()
 
@@ -138,9 +160,8 @@ def main(images: bool = True):
     demo_tins = set(demo.values())
     for i, c in enumerate(pend):
         c.assigned_officer = "auditor1" if (c.tin in demo_tins or i % 2 == 0) else "auditor2"
-    db.add(AuditLog(username="system", role="system", action="batch_ingest", entity="all",
-                    detail=f"Loaded CSV extracts from {DATA_DIR.name}"))
     db.commit()
+    audit(db, None, "batch_ingest", "all", f"Loaded CSV extracts from {DATA_DIR.name}", username="system")
 
     validate_all_invoices(db)
     rescore_all(db)

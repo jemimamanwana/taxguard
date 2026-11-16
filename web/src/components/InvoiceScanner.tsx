@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, CheckCircle2, Cpu, FileImage, Loader2, Upload, XCircle, AlertTriangle } from 'lucide-react'
+import { Camera, CheckCircle2, Copy, Cpu, FileImage, Loader2, ShieldAlert, ShieldCheck, Upload, XCircle, AlertTriangle } from 'lucide-react'
 import { api, apiBlobUrl, compressImage } from '../lib/api'
 import { M } from '../lib/format'
 import { Btn, Chip, ErrorBox, LanePill } from './ui'
@@ -23,6 +23,26 @@ function Check({ ok, warn, children }: { ok: boolean; warn?: boolean; children: 
   )
 }
 
+const VERDICT = {
+  ok: { icon: ShieldCheck, cls: 'bg-fast-soft text-fast ring-fast/30' },
+  check: { icon: AlertTriangle, cls: 'bg-review-soft text-review ring-review/30' },
+  fake: { icon: ShieldAlert, cls: 'bg-audit-soft text-audit ring-audit/30' },
+  duplicate: { icon: Copy, cls: 'bg-audit-soft text-audit ring-audit/30' },
+} as const
+
+function Verdict({ v }: { v: { level: keyof typeof VERDICT; title: string; detail: string } }) {
+  const { icon: Icon, cls } = VERDICT[v.level] ?? VERDICT.check
+  return (
+    <div role="status" className={`rounded-lg ring-1 p-3 flex gap-3 items-start ${cls}`}>
+      <Icon size={22} className="shrink-0 mt-0.5" />
+      <div>
+        <div className="font-semibold">{v.title}</div>
+        <div className="text-sm text-ink/80">{v.detail}</div>
+      </div>
+    </div>
+  )
+}
+
 export default function InvoiceScanner({ claimId, samples = true, text = EN, onAttached }: { claimId?: number; samples?: boolean; text?: ScanText; onAttached?: (r: any) => void }) {
   const [preview, setPreview] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -33,7 +53,7 @@ export default function InvoiceScanner({ claimId, samples = true, text = EN, onA
   const [target, setTarget] = useState<string>(claimId ? String(claimId) : '')
   const [attached, setAttached] = useState<any>(null)
   const [sampleList, setSampleList] = useState<any[]>([])
-  const [ext, setExt] = useState<{ claude: boolean; tesseract: boolean } | null>(null)
+  const [ext, setExt] = useState<{ claude: boolean; rapidocr?: boolean; tesseract: boolean } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const camRef = useRef<HTMLInputElement>(null)
 
@@ -96,7 +116,7 @@ export default function InvoiceScanner({ claimId, samples = true, text = EN, onA
       </div>
       {ext && (
         <div className="text-xs text-muted flex items-center gap-1.5"><Cpu size={13} />
-          Reader: {ext.claude ? 'Claude vision (primary)' : 'Claude vision unavailable – no API key'} · offline fallback: {ext.tesseract ? 'Tesseract OCR' : 'manual entry'}
+          Reader: {ext.claude ? 'Claude vision, with offline OCR as backup' : ext.rapidocr ? 'Offline OCR on this server (no internet needed)' : ext.tesseract ? 'Tesseract OCR (offline)' : 'No reader installed: type the fields by hand'}
         </div>
       )}
       {samples && sampleList.length > 0 && !res && !busy && (
@@ -120,8 +140,9 @@ export default function InvoiceScanner({ claimId, samples = true, text = EN, onA
             <div className="text-xs text-muted mt-1">{res.file_type === 'pdf' ? 'PDF – first page read; original file preserved unchanged.' : 'Original upload preserved unchanged.'} Fields marked “auto” are machine-extracted.</div>
           </div>
           <div className="lg:col-span-3 space-y-4">
+            {res.verdict && <Verdict v={res.verdict} />}
             <div className="flex flex-wrap items-center gap-2">
-              <Chip tone={res.extractor.startsWith('claude') ? 'brand' : 'warn'}>{res.extractor.startsWith('claude') ? 'Read by Claude vision' : res.extractor === 'tesseract' ? 'Offline OCR' : 'Manual entry mode'}</Chip>
+              <Chip tone={res.extractor === 'manual' ? 'warn' : 'brand'}>{res.extractor.startsWith('claude') ? 'Read by Claude vision' : res.extractor === 'rapidocr' || res.extractor === 'tesseract' ? 'Read by offline OCR' : 'Manual entry mode'}</Chip>
               <Chip tone={res.autofill.fully_automatic ? 'good' : 'warn'}>{res.autofill.auto_filled}/{res.autofill.required_fields} key fields auto-filled</Chip>
               {res.latency_s && <span className="text-xs text-muted">{res.latency_s}s</span>}
               {res.fallback_reason && <span className="text-xs text-muted">({res.fallback_reason})</span>}
@@ -154,11 +175,18 @@ export default function InvoiceScanner({ claimId, samples = true, text = EN, onA
                 <Check ok={ch.listed_by_supplier} warn={!ch.listed_by_supplier && !ch.supplier_low_declarer}>
                   {ch.listed_by_supplier ? 'Found in supplier’s declared sales listing' : ch.supplier_low_declarer ? `Supplier declared ${ch.supplier_output_vat == null ? 'no return' : M(ch.supplier_output_vat) + ' output VAT'} – sale not declared` : 'Not yet in supplier’s sales listing (supplier is an active filer)'}
                 </Check>
+                {'line_items_ok' in ch && <Check ok={ch.line_items_ok}>{ch.line_items_ok ? `Line items add up to the subtotal (${M(ch.line_items_total)})` : `Line items add up to ${M(ch.line_items_total)}, not the subtotal: figures may have been edited`}</Check>}
+                {ch.flags.includes('NOTAX') && <Check ok={false} warn>Not marked as a tax invoice. A VAT refund needs a valid tax invoice.</Check>}
                 <Check ok={!ch.duplicate}>{ch.duplicate ? ch.duplicate.message : 'Not a duplicate of any stored invoice (number, fields and image hash)'}</Check>
                 {'date_in_period' in ch && <Check ok={ch.date_in_period}>Invoice date within claim period</Check>}
               </ul>
             </div>
-            {!attached ? (
+            {ch.on_file && !attached ? (
+              <div className="rounded-lg bg-fast-soft p-3 text-sm flex items-start gap-2">
+                <CheckCircle2 size={16} className="text-fast shrink-0 mt-0.5" />
+                <span>This invoice is already part of claim #{target} (invoice #{ch.on_file}), so there is nothing to attach. The checks above are its results.</span>
+              </div>
+            ) : !attached ? (
               <div className="flex flex-wrap gap-2 items-center">
                 <Btn onClick={confirm} disabled={busy || !target}>{text.attach}{target ? ` #${target}` : ''}</Btn>
                 {!target && <span className="text-xs text-muted">Enter a claim number to attach this invoice.</span>}

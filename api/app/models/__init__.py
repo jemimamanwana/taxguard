@@ -137,8 +137,27 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(40), primary_key=True)
     full_name: Mapped[str] = mapped_column(String(80))
     role: Mapped[str] = mapped_column(String(24))  # refund_auditor, risk_analyst, special_sectors, taxpayer, admin
-    password_hash: Mapped[str] = mapped_column(String(128))
+    password_hash: Mapped[str] = mapped_column(String(200))  # pbkdf2_sha256$iterations$salt$hash
     tin: Mapped[str | None] = mapped_column(String(16), nullable=True)  # taxpayer accounts
+    mfa_secret: Mapped[str | None] = mapped_column(String(300), nullable=True)  # encrypted TOTP secret
+    mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Session(Base):
+    """Server-side session record: lets logout and idle timeout revoke a token for real."""
+    __tablename__ = "sessions"
+    jti: Mapped[str] = mapped_column(String(64), primary_key=True)
+    username: Mapped[str] = mapped_column(String(40), index=True)
+    scope: Mapped[str] = mapped_column(String(20), default="full")  # full / mfa_pending / mfa_setup
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    last_seen: Mapped[datetime] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
 
 class Decision(Base):
@@ -175,6 +194,9 @@ class AuditLog(Base):
     action: Mapped[str] = mapped_column(String(40))
     entity: Mapped[str] = mapped_column(String(60))
     detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    prev_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    hash: Mapped[str | None] = mapped_column(String(64), nullable=True)  # sha256 chain -> tamper-evident
 
 
 class Setting(Base):

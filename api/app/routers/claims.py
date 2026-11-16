@@ -119,7 +119,8 @@ def build_case(c: Claim, db: Session, user: User) -> dict:
                        "created_at": d.created_at, "followed_recommendation": d.followed_recommendation} for d in decisions],
         "flag_reviews": fr,
         "can_review_flags": user.role in DECISION_ROLES or user.role == "risk_analyst",
-        "can_decide": user.role in DECISION_ROLES and c.status in ("pending", "docs_requested"),
+        "can_decide": decision_block(c, user) is None,
+        "decision_block": decision_block(c, user),
         "tin_masked": mask_tin(c.tin, user, c.assigned_officer) != c.tin,
     }
 
@@ -182,6 +183,19 @@ def review_flag(claim_id: int, body: FlagIn, db: Session = Depends(get_db),
     return build_case(c, db, user)
 
 
+def decision_block(c: Claim, user: User) -> str | None:
+    """Segregation of duties. Returns why this user may NOT decide this claim, or None if they may."""
+    if user.role not in DECISION_ROLES:
+        return "Your role can view this case but cannot decide it."
+    if c.status not in ("pending", "docs_requested", "escalated"):
+        return f"Claim already {c.status.replace('_', ' ')}."
+    if c.status == "escalated" and user.role not in ("special_sectors", "admin"):
+        return "Escalated claims are decided by Special Sectors."
+    if user.role == "refund_auditor" and c.assigned_officer != user.username:
+        return f"Assigned to another officer ({c.assigned_officer})."
+    return None
+
+
 STATUS_FOR = {"approve": "approved", "request_documents": "docs_requested", "escalate": "escalated"}
 MATCHES = {"approve": "fast_track", "request_documents": "review", "escalate": "audit"}
 
@@ -189,8 +203,10 @@ MATCHES = {"approve": "fast_track", "request_documents": "review", "escalate": "
 @router.post("/{claim_id}/decision")
 def decide(claim_id: int, body: DecisionIn, db: Session = Depends(get_db), user: User = Depends(require(*DECISION_ROLES))):
     c = get_claim(db, claim_id)
-    if c.status not in ("pending", "docs_requested"):
-        raise HTTPException(409, f"Claim already {c.status}")
+    why = decision_block(c, user)
+    if why:
+        audit(db, user, "decision_denied", f"claim:{claim_id}", why)
+        raise HTTPException(403 if "already" not in why else 409, why)
     if body.action == "request_documents" and not (body.requested_docs or "").strip():
         raise HTTPException(422, "List the documents being requested")
     d = Decision(claim_id=claim_id, username=user.username, action=body.action, comment=body.comment.strip(),

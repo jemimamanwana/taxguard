@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,42 +10,174 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ..config import DEFAULT_SETTINGS, EVAL_DIR
+from fastapi import Request, Response
+
+from ..config import (DEFAULT_SETTINGS, DEMO_MODE, EVAL_DIR, LOCKOUT_MINUTES, LOCKOUT_THRESHOLD, MFA_ROLES,
+                      SESSION_IDLE_MIN)
+from ..crypto import decrypt_text, encrypt_text, new_totp_secret, otpauth_uri, scanner_status, verify_password, verify_totp
 from ..datastore import get_store, invalidate
 from ..db import get_db
 from ..graph.analysis import entity_profile, group_graph, group_list
 from ..models import AuditLog, Claim, Decision, Setting, Taxpayer, User
-from ..security import OFFICER_ROLES, audit, create_token, current_user, mask_tin, require
+from ..models import Session as UserSession
+from ..security import (OFFICER_ROLES, audit, clear_session_cookie, create_session, current_session, current_user,
+                        mask_tin, pending_user, require, set_session_cookie, utcnow, verify_audit_chain)
 
 # ------------------------------------------------------------------ auth
 auth = APIRouter(prefix="/auth", tags=["auth"])
 
 
 class LoginIn(BaseModel):
-    username: str
-    password: str
+    username: str = Field(max_length=60)
+    password: str = Field(max_length=200)
+
+
+def _user_out(u: User) -> dict:
+    return {"username": u.username, "full_name": u.full_name, "role": u.role, "tin": u.tin,
+            "mfa_enabled": bool(u.mfa_enabled), "mfa_required": u.role in MFA_ROLES}
+
+
+def _full_login(db, u: User, request: Request, response: Response) -> dict:
+    token, _ = create_session(db, u, request, "full")
+    set_session_cookie(response, request, token)
+    audit(db, u, "login", f"user:{u.username}", "mfa" if u.mfa_enabled else "password")
+    return {"status": "ok", "user": _user_out(u), "idle_minutes": SESSION_IDLE_MIN}
 
 
 @auth.post("/login")
-def login(body: LoginIn, db: Session = Depends(get_db)):
-    from ..seed import hash_pw
+def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    uname = body.username.strip().lower()
+    u = db.get(User, uname)
+    now = utcnow()
+    if u and u.locked_until and u.locked_until > now:
+        verify_password(body.password, None)  # same timing as a normal attempt
+        audit(db, None, "login_blocked_locked", f"user:{uname[:40]}", username=uname[:40])
+        raise HTTPException(423, f"Account temporarily locked after repeated failed sign-ins. Try again in {LOCKOUT_MINUTES} minutes.")
+    ok = verify_password(body.password, u.password_hash if u else None)
+    if not ok or not u or not u.active:
+        if u:
+            u.failed_logins = (u.failed_logins or 0) + 1
+            if u.failed_logins >= LOCKOUT_THRESHOLD:
+                u.locked_until = now + timedelta(minutes=LOCKOUT_MINUTES)
+                u.failed_logins = 0
+                audit(db, None, "account_locked", f"user:{uname}", f"{LOCKOUT_THRESHOLD} failed attempts", commit=False, username=uname)
+        audit(db, None, "login_failed", f"user:{uname[:40]}", username=uname[:40])
+        raise HTTPException(401, "Wrong username or password")  # same message whether or not the user exists
+    u.failed_logins = 0
+    u.locked_until = None
+    db.commit()
+    if u.mfa_enabled:
+        token, _ = create_session(db, u, request, "mfa_pending")
+        audit(db, u, "login_password_ok", f"user:{u.username}", "awaiting 2-step code")
+        return {"status": "mfa_required", "pending_token": token}
+    if u.role in MFA_ROLES:
+        token, _ = create_session(db, u, request, "mfa_setup")
+        audit(db, u, "login_password_ok", f"user:{u.username}", "must enrol 2-step login")
+        return {"status": "mfa_setup_required", "pending_token": token}
+    return _full_login(db, u, request, response)
 
-    u = db.get(User, body.username.strip().lower())
-    if not u or u.password_hash != hash_pw(body.password, u.username):
-        audit(db, None, "login_failed", f"user:{body.username[:40]}")
-        raise HTTPException(401, "Wrong username or password")
-    audit(db, u, "login", f"user:{u.username}")
-    return {"token": create_token(u), "user": {"username": u.username, "full_name": u.full_name, "role": u.role, "tin": u.tin}}
+
+class CodeIn(BaseModel):
+    code: str = Field(min_length=6, max_length=8)
+
+
+@auth.post("/mfa/verify")
+def mfa_verify(body: CodeIn, request: Request, response: Response, us=Depends(pending_user), db: Session = Depends(get_db)):
+    u, s = us
+    if s.scope != "mfa_pending" or not u.mfa_enabled:
+        raise HTTPException(400, "No 2-step code expected")
+    if not verify_totp(decrypt_text(u.mfa_secret, f"mfa:{u.username}"), body.code, u.username):
+        u.failed_logins = (u.failed_logins or 0) + 1
+        if u.failed_logins >= LOCKOUT_THRESHOLD:
+            u.locked_until = utcnow() + timedelta(minutes=LOCKOUT_MINUTES)
+            u.failed_logins = 0
+            s.revoked = True
+        audit(db, u, "mfa_failed", f"user:{u.username}")
+        raise HTTPException(401, "Wrong or expired code")
+    s.revoked = True
+    u.failed_logins = 0
+    db.commit()
+    return _full_login(db, u, request, response)
+
+
+@auth.post("/mfa/setup")
+def mfa_setup(us=Depends(pending_user), db: Session = Depends(get_db)):
+    u, s = us
+    if u.mfa_enabled:
+        raise HTTPException(400, "2-step login is already on")
+    secret = new_totp_secret()
+    u.mfa_secret = encrypt_text(secret, f"mfa:{u.username}")
+    audit(db, u, "mfa_setup_started", f"user:{u.username}", commit=False)
+    db.commit()
+    return {"secret": secret, "otpauth_uri": otpauth_uri(secret, u.username)}
+
+
+@auth.post("/mfa/enable")
+def mfa_enable(body: CodeIn, request: Request, response: Response, us=Depends(pending_user), db: Session = Depends(get_db)):
+    u, s = us
+    if not u.mfa_secret or u.mfa_enabled:
+        raise HTTPException(400, "Start set-up first")
+    if not verify_totp(decrypt_text(u.mfa_secret, f"mfa:{u.username}"), body.code, u.username):
+        audit(db, u, "mfa_enable_failed", f"user:{u.username}")
+        raise HTTPException(401, "Wrong code - check the time on your phone and try again")
+    u.mfa_enabled = True
+    audit(db, u, "mfa_enabled", f"user:{u.username}", commit=False)
+    db.commit()
+    if s.scope == "mfa_setup":
+        s.revoked = True
+        db.commit()
+        return _full_login(db, u, request, response)
+    return {"status": "ok", "user": _user_out(u)}
+
+
+@auth.post("/mfa/disable")
+def mfa_disable(body: CodeIn, us=Depends(current_session), db: Session = Depends(get_db)):
+    u, _ = us
+    if u.role in MFA_ROLES:
+        raise HTTPException(403, "2-step login is mandatory for your role")
+    if not u.mfa_enabled or not verify_totp(decrypt_text(u.mfa_secret, f"mfa:{u.username}"), body.code, u.username):
+        raise HTTPException(401, "Wrong or expired code")
+    u.mfa_enabled, u.mfa_secret = False, None
+    audit(db, u, "mfa_disabled", f"user:{u.username}", commit=False)
+    db.commit()
+    return {"status": "ok", "user": _user_out(u)}
+
+
+@auth.post("/logout")
+def logout(response: Response, us=Depends(current_session), db: Session = Depends(get_db)):
+    u, s = us
+    s.revoked = True
+    audit(db, u, "logout", f"user:{u.username}", commit=False)
+    db.commit()
+    clear_session_cookie(response)
+    return {"status": "ok"}
+
+
+@auth.post("/logout-all")
+def logout_all(response: Response, us=Depends(current_session), db: Session = Depends(get_db)):
+    u, _ = us
+    n = db.query(UserSession).filter(UserSession.username == u.username, UserSession.revoked.is_(False)).update({"revoked": True})
+    audit(db, u, "logout_all_sessions", f"user:{u.username}", f"{n} sessions", commit=False)
+    db.commit()
+    clear_session_cookie(response)
+    return {"status": "ok", "revoked": n}
 
 
 @auth.get("/me")
 def me(user: User = Depends(current_user)):
-    return {"username": user.username, "full_name": user.full_name, "role": user.role, "tin": user.tin}
+    return {**_user_out(user), "idle_minutes": SESSION_IDLE_MIN}
+
+
+@auth.get("/config")
+def auth_config():
+    return {"demo_mode": DEMO_MODE, "idle_minutes": SESSION_IDLE_MIN}
 
 
 @auth.get("/demo-users")
 def demo_users(db: Session = Depends(get_db)):
-    """Demo convenience only - lists mock accounts (password 'demo'). Remove for a pilot."""
+    """Demo convenience only - lists mock accounts. Disabled when LL_DEMO_MODE=false."""
+    if not DEMO_MODE:
+        raise HTTPException(404, "Not found")
     return [{"username": u.username, "full_name": u.full_name, "role": u.role} for u in db.query(User).all()]
 
 
@@ -152,6 +284,18 @@ def put_settings(body: SettingsIn, db: Session = Depends(get_db), user: User = D
     if "weights" in new:
         new["weights"] = {k: float(v) for k, v in new["weights"].items() if k in DEFAULT_SETTINGS["weights"]}
     merged = {**cur, **new, "weights": {**cur["weights"], **new.get("weights", {})}}
+    bounds = {"lane_review_threshold": (1, 99), "lane_audit_threshold": (2, 100), "capital_verify_vat": (0, 1e9),
+              "r01_min_months": (1, 12), "r02_gap_pct": (0, 1), "r06_peer_z": (0, 20), "r07_spike_z": (0, 50),
+              "r09_lowtax_pct": (0, 1), "r10_loss_years": (1, 10)}
+    for k, (lo, hi) in bounds.items():
+        try:
+            v = float(merged[k])
+        except (TypeError, ValueError):
+            raise HTTPException(422, f"{k} must be a number")
+        if not lo <= v <= hi:
+            raise HTTPException(422, f"{k} must be between {lo} and {hi}")
+    if any(not 0 <= float(w) <= 100 for w in merged["weights"].values()):
+        raise HTTPException(422, "Weights must be between 0 and 100")
     if merged["lane_review_threshold"] >= merged["lane_audit_threshold"]:
         raise HTTPException(422, "Review threshold must be below audit threshold")
     s = db.get(Setting, "scoring")
@@ -169,8 +313,30 @@ def audit_log(limit: int = 300, username: str | None = None, db: Session = Depen
     q = db.query(AuditLog)
     if username:
         q = q.filter(AuditLog.username == username)
-    rows = q.order_by(AuditLog.id.desc()).limit(limit).all()
-    return [{"ts": r.ts, "username": r.username, "role": r.role, "action": r.action, "entity": r.entity, "detail": r.detail} for r in rows]
+    rows = q.order_by(AuditLog.id.desc()).limit(min(limit, 1000)).all()
+    return [{"id": r.id, "ts": r.ts, "username": r.username, "role": r.role, "action": r.action, "entity": r.entity,
+             "detail": r.detail, "ip": r.ip, "hash": (r.hash or "")[:12]} for r in rows]
+
+
+@admin.get("/audit-log/verify")
+def audit_verify(db: Session = Depends(get_db), user: User = Depends(require("admin"))):
+    res = verify_audit_chain(db)
+    audit(db, user, "audit_chain_verify", "audit_log", res["message"])
+    return res
+
+
+@admin.get("/security")
+def security_status(db: Session = Depends(get_db), user: User = Depends(require("admin"))):
+    users = db.query(User).all()
+    now = utcnow()
+    return {
+        "demo_mode": DEMO_MODE, "mfa_roles": sorted(MFA_ROLES), "session_idle_minutes": SESSION_IDLE_MIN,
+        "malware_scanner": scanner_status(), "lockout": {"threshold": LOCKOUT_THRESHOLD, "minutes": LOCKOUT_MINUTES},
+        "users": [{"username": u.username, "role": u.role, "mfa_enabled": bool(u.mfa_enabled),
+                   "locked": bool(u.locked_until and u.locked_until > now)} for u in users],
+        "active_sessions": db.query(UserSession).filter(UserSession.revoked.is_(False), UserSession.scope == "full",
+                                                        UserSession.expires_at > now).count(),
+    }
 
 
 # ------------------------------------------------------------------ taxpayer portal
@@ -200,9 +366,9 @@ def my_claims(db: Session = Depends(get_db), user: User = Depends(require("taxpa
 
 
 class ClaimIn(BaseModel):
-    period: str = Field(pattern=r"^\d{4}-\d{2}$")
-    output_vat: float = Field(ge=0)
-    input_vat: float = Field(ge=0)
+    period: str = Field(pattern=r"^20\d{2}-(0[1-9]|1[0-2])$")
+    output_vat: float = Field(ge=0, le=1e10)
+    input_vat: float = Field(ge=0, le=1e10)
 
 
 @portal.post("/claims")
