@@ -1,3 +1,4 @@
+import mimetypes
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -29,6 +30,7 @@ if DEMO_MODE:  # add the e-filing demo account to databases seeded before it exi
     except Exception:  # never block startup on a demo convenience (e.g. an empty database)
         pass
 
+mimetypes.add_type("application/manifest+json", ".webmanifest")  # installable app (PWA) manifest
 Image.MAX_IMAGE_PIXELS = 40_000_000  # decompression-bomb guard for uploaded images
 
 app = FastAPI(

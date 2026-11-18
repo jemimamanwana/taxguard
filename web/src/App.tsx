@@ -9,6 +9,7 @@ import Login from './pages/Login'
 import Queue from './pages/Queue'
 import Landing from './pages/Landing'
 import { Modal, Spinner } from './components/ui'
+import OfflineBar from './components/OfflineBar'
 import { LangToggle, useT } from './lib/i18n'
 const CaseView = lazy(() => import('./pages/CaseView'))
 const Graph = lazy(() => import('./pages/Graph'))
@@ -167,6 +168,7 @@ export default function App() {
         </Route>
         <Route path="*" element={<Navigate to={session.user()?.role === 'taxpayer' ? '/portal' : '/queue'} replace />} />
       </Routes>
+      <OfflineBar />
     </BrowserRouter>
   )
 }

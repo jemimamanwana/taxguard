@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { clearOfflineData } from '../lib/offline'
 import { LangToggle, useT } from '../lib/i18n'
 import { Lock, ShieldCheck } from 'lucide-react'
 import { api, session, type User } from '../lib/api'
@@ -51,6 +52,7 @@ export default function Login() {
     () => (cfg.data?.demo_mode ? api('/auth/demo-users') : Promise.resolve([])), [cfg.data?.demo_mode])
 
   function finish(r: { user: User }) {
+    if (session.user()?.username !== r.user.username) clearOfflineData()
     session.set(r.user)
     // ?next= deep-links a taxpayer into a portal service; only internal /portal paths are honoured
     const next = params.get('next') || ''

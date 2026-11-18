@@ -48,6 +48,18 @@ LL_DEMO_MODE=false TG_DB_PASSWORD=<strong> docker compose up --build   # secure 
 ```
 This gives you Postgres on an internal network, the API as a non-root, read-only container, and Caddy terminating HTTPS. The first start generates, seeds and evaluates the data (a few minutes). Check the logs for the one-time passwords in secure mode: `docker compose logs api`. Set `LL_RESEED=1` to rebuild the data.
 
+### Option C – share it from this laptop with a free public link (Cloudflare Tunnel)
+
+No hosting account is needed. The laptop runs everything (website, API and database) and Cloudflare gives it a temporary public HTTPS address.
+
+1. Install the tunnel tool once: `winget install --id Cloudflare.cloudflared -e --source winget`
+2. From the project folder run `.\scripts\share.ps1` (add `-Build` after changing the website). It prints a link like `https://something.trycloudflare.com`.
+3. Share that link. It works while the window stays open and changes each time you start it. Press Ctrl+C to stop.
+
+The code also supports a hosted Postgres database such as Supabase (`DATABASE_URL`; `postgres://` strings are accepted) and seeds it only when it is empty, and `web/vercel.json` can serve the website from Vercel once the backend has a permanent address.
+
+**Offline use.** The website installs as an app (Add to Home Screen) and opens without a connection. Pages already opened stay readable, and taxpayer returns, requests and e-invoices submitted offline are kept on the device and sent automatically when the connection returns (`web/src/lib/offline.ts`). Invoice photos need a connection because they are read on the server. Signing out clears the data saved for offline reading.
+
 ### Tests
 ```bash
 python -m pytest api/tests -q      # 37 tests: scoring, demo cases, roles, CSRF, sessions, lockout, 2-step login, encryption, audit chain, taxpayer services, VAT e-filing, PAYE/WHT/income tax, account, tax clearance
