@@ -8,3 +8,9 @@ __pycache__/
 .pytest_cache/
 .pytest_cache/
 *.db
+
+
+# local-only: separate e-filing demo, and photos we have no rights to publish
+efiling/
+images/
+web/public/hero.jpg

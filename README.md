@@ -50,11 +50,31 @@ This gives you Postgres on an internal network, the API as a non-root, read-only
 
 ### Tests
 ```bash
-python -m pytest api/tests -q      # 17 tests: scoring, demo cases, roles, CSRF, sessions, lockout, 2-step login, encryption, audit chain
+python -m pytest api/tests -q      # 24 tests: scoring, demo cases, roles, CSRF, sessions, lockout, 2-step login, encryption, audit chain, taxpayer services
 ```
 For frontend development run `npm run dev` in `web/` (http://localhost:5173, proxies `/api`).
 
 **Demo accounts** (demo mode, password `demo`): `auditor1` refund auditor · `auditor2` refund auditor · `analyst1` risk analyst · `special1` Special Sectors · `admin1` admin · taxpayer portal: `maluti`, `senqu`, `thababosiu`.
+
+## Taxpayer services ("How can we Help you!")
+
+Sign in as a taxpayer (`maluti`, `senqu` or `thababosiu`) and the portal opens on seven services, styled after the RSL e-filing portal (orange and charcoal):
+
+| Service | What the taxpayer can do | Where it lives |
+|---|---|---|
+| e-Payments | Pay a tax and get a payment reference (PRN). No money moves; the portal never asks for card details | `/portal/payments` · `POST /api/portal/payments` |
+| File your tax returns | Submit a VAT refund claim and add invoice photos (the original portal flow) | `/portal/returns` |
+| Enquiries & Complaints | Lodge an enquiry or complaint, get a reference, and read the officer's reply | `/portal/enquiries` · `/api/portal/requests` |
+| Find Forms & Instructions | Read or download demo guides (not official RSL forms) | `/portal/forms` (frontend only) |
+| Tax Tools & Resources | VAT calculator, due-date finder, late-payment estimate | `/portal/tools` (frontend only) |
+| Objections & Appeals | Object to a decision on one of your claims, then appeal once RSL has decided the objection | `/portal/objections` · `/api/portal/requests` |
+| E-Invoicing (Lekuka) | Issue e-invoices with server-computed totals, a verification code and a QR code, and cancel them | `/portal/einvoicing` · `/api/portal/einvoices` |
+
+Officers answer enquiries and decide objections under **Taxpayer requests** (`/requests`), where they can also check that an e-invoice is genuine. Every write goes into the audit log.
+
+Assumptions to confirm with RSL: VAT is due on the 20th of the following month; the late-payment penalty (10%) and interest (1.5% a month) are placeholders the user can edit; the VAT rates offered are 15%, 10%, 9% and 0%.
+
+**Landing page photo:** the hero image is not in the repo (we have no rights to publish the one used locally). Put a photo you are allowed to use at `web/public/hero.jpg` and rebuild; without it the hero shows a plain colour block.
 
 ## Demo script (the three cases the brief requires)
 

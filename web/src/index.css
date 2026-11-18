@@ -4,6 +4,11 @@
 @import "@fontsource/atkinson-hyperlegible-next/600.css";
 @import "@fontsource/atkinson-hyperlegible-next/700.css";
 @import "@fontsource-variable/bricolage-grotesque/wght.css";
+/* Public landing page fonts (Google Fonts, self-hosted so the strict CSP font-src 'self' still holds) */
+@import "@fontsource/roboto/400.css";
+@import "@fontsource/roboto/500.css";
+@import "@fontsource/roboto/700.css";
+@import "@fontsource/libre-caslon-text/400.css";
 
 @theme {
   /* Atkinson Hyperlegible: designed for low-vision readers - clear letterforms for everyone */
@@ -18,6 +23,7 @@
   --color-brand-dark: #00177a;
   --color-brand-soft: #e8ecfb;
   --color-leaf: #00954a;       /* Lesotho green */
+  --color-flag-blue: #00209f;  /* Lesotho flag blue: used only in the flag stripe */
   --color-fast: #138a4b;
   --color-fast-soft: #e3f4ea;
   --color-review: #b26b00;
@@ -31,6 +37,13 @@ body { background: var(--color-paper); color: var(--color-ink); font-family: var
 .num { font-variant-numeric: tabular-nums; }
 h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.01em; }
 :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+
+/* Public landing page: Roboto everywhere, Libre Caslon Text for the hero headline only */
+.site { --font-sans: "Roboto", "Segoe UI", system-ui, sans-serif; --font-display: "Roboto", "Segoe UI", system-ui, sans-serif; font-family: var(--font-sans); }
+.font-caslon { font-family: "Libre Caslon Text", Georgia, "Times New Roman", serif; }
+.vertical-tab { writing-mode: vertical-rl; transform: rotate(180deg); }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 
 /* Landing: claim slips settle into their lanes once on load */
 @keyframes slip-in { from { opacity: 0; transform: translateY(-18px) rotate(-1.5deg); } to { opacity: 1; transform: none; } }

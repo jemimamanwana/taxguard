@@ -203,3 +203,56 @@ class Setting(Base):
     __tablename__ = "settings"
     key: Mapped[str] = mapped_column(String(40), primary_key=True)
     value: Mapped[dict] = mapped_column(JSON)
+
+
+# ------------------------------------------------------------------ taxpayer self-service (portal)
+class Payment(Base):
+    """A mock e-payment. No money moves in the prototype; the record just gets a payment reference."""
+    __tablename__ = "payments"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    ref: Mapped[str] = mapped_column(String(24), unique=True, index=True)
+    tin: Mapped[str] = mapped_column(String(16), index=True)
+    tax_type: Mapped[str] = mapped_column(String(24))
+    period: Mapped[str] = mapped_column(String(7))
+    amount: Mapped[float] = mapped_column(Float)
+    method: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(16), default="received")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ServiceRequest(Base):
+    """Enquiries, complaints, objections and appeals lodged by a taxpayer and answered by an officer."""
+    __tablename__ = "service_requests"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    ref: Mapped[str] = mapped_column(String(24), unique=True, index=True)
+    tin: Mapped[str] = mapped_column(String(16), index=True)
+    kind: Mapped[str] = mapped_column(String(12), index=True)  # enquiry / complaint / objection / appeal
+    category: Mapped[str] = mapped_column(String(40))
+    subject: Mapped[str] = mapped_column(String(160))
+    message: Mapped[str] = mapped_column(Text)
+    claim_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    parent_ref: Mapped[str | None] = mapped_column(String(24), nullable=True)  # appeal -> objection
+    status: Mapped[str] = mapped_column(String(16), default="received", index=True)  # received / in_progress / resolved
+    outcome: Mapped[str | None] = mapped_column(String(16), nullable=True)  # objections/appeals: allowed / partly_allowed / disallowed
+    reply: Mapped[str | None] = mapped_column(Text, nullable=True)
+    replied_by: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EInvoice(Base):
+    """Lekuka-style e-invoice issued by a taxpayer. Totals are computed on the server."""
+    __tablename__ = "einvoices"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    number: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    tin: Mapped[str] = mapped_column(String(16), index=True)
+    buyer_name: Mapped[str] = mapped_column(String(160))
+    buyer_tin: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    issue_date: Mapped[str] = mapped_column(String(10))
+    lines: Mapped[list] = mapped_column(JSON)
+    subtotal: Mapped[float] = mapped_column(Float)
+    vat: Mapped[float] = mapped_column(Float)
+    total: Mapped[float] = mapped_column(Float)
+    code: Mapped[str] = mapped_column(String(16), index=True)  # verification code printed on the invoice
+    status: Mapped[str] = mapped_column(String(12), default="issued")  # issued / cancelled
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

@@ -1,5 +1,5 @@
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes } from 'react-router-dom'
-import { BarChart3, FlaskConical, Inbox, LogOut, Network, ScanLine, Settings, ShieldCheck, Menu } from 'lucide-react'
+import { BarChart3, FlaskConical, Inbox, LogOut, MessagesSquare, Network, ScanLine, Settings, ShieldCheck, Menu } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, logout, session, startIdleTimer, type User } from './lib/api'
 import MfaSetup from './components/MfaSetup'
@@ -17,11 +17,20 @@ const ScanInvoice = lazy(() => import('./pages/ScanInvoice'))
 const Evaluation = lazy(() => import('./pages/Evaluation'))
 const Admin = lazy(() => import('./pages/Admin'))
 const Portal = lazy(() => import('./pages/Portal'))
+const PortalHome = lazy(() => import('./pages/portal/Home'))
+const PortalReturns = lazy(() => import('./pages/portal/Returns'))
+const PortalPayments = lazy(() => import('./pages/portal/Payments'))
+const PortalRequests = lazy(() => import('./pages/portal/Requests'))
+const PortalForms = lazy(() => import('./pages/portal/Forms'))
+const PortalTools = lazy(() => import('./pages/portal/Tools'))
+const PortalEInvoicing = lazy(() => import('./pages/portal/EInvoicing'))
+const TaxpayerRequests = lazy(() => import('./pages/TaxpayerRequests'))
 
 const NAV = [
   { to: '/queue', key: 'queue', icon: Inbox, roles: ['refund_auditor', 'special_sectors', 'risk_analyst', 'admin'] },
   { to: '/dashboard', key: 'dashboard', icon: BarChart3, roles: ['refund_auditor', 'special_sectors', 'risk_analyst', 'admin'] },
   { to: '/groups', key: 'groups', icon: Network, roles: ['special_sectors', 'risk_analyst', 'admin', 'refund_auditor'] },
+  { to: '/requests', key: 'requests', icon: MessagesSquare, roles: ['refund_auditor', 'special_sectors', 'risk_analyst', 'admin'] },
   { to: '/scan', key: 'scan', icon: ScanLine, roles: ['refund_auditor', 'special_sectors', 'risk_analyst', 'admin'] },
   { to: '/evaluation', key: 'evaluation', icon: FlaskConical, roles: ['refund_auditor', 'special_sectors', 'risk_analyst', 'admin'] },
   { to: '/admin', key: 'admin', icon: Settings, roles: ['admin', 'risk_analyst'] },
@@ -30,12 +39,12 @@ const NAV = [
 // Sesotho: draft translations - native-speaker review needed before any pilot.
 const SHELL_T = {
   en: {
-    nav: { queue: 'Refund queue', dashboard: 'Dashboard', groups: 'Group explorer', scan: 'Scan invoice', evaluation: 'Evidence & evaluation', admin: 'Rules & audit log' },
+    nav: { queue: 'Refund queue', dashboard: 'Dashboard', groups: 'Group explorer', requests: 'Taxpayer requests', scan: 'Scan invoice', evaluation: 'Evidence & evaluation', admin: 'Rules & audit log' },
     mfaOn: '2-step login on', mfaOff: 'Turn on 2-step login', mfaTitle: 'Set up 2-step login', signOut: 'Sign out', menu: 'Menu',
     note: 'Prototype on synthetic data. The system recommends; officers decide.',
   },
   st: {
-    nav: { queue: 'Likopo tsa tefo', dashboard: 'Kakaretso', groups: 'Lihlopha tsa likhamphani', scan: 'Skena invoice', evaluation: 'Bopaki le tekolo', admin: 'Melao le tlaleho ea liketso' },
+    nav: { queue: 'Likopo tsa tefo', dashboard: 'Kakaretso', groups: 'Lihlopha tsa likhamphani', requests: 'Likopo tsa balefi', scan: 'Skena invoice', evaluation: 'Bopaki le tekolo', admin: 'Melao le tlaleho ea liketso' },
     mfaOn: 'Ho kena ka mehato e ’meli ho butsoe', mfaOff: 'Bula ho kena ka mehato e ’meli', mfaTitle: 'Lokisa ho kena ka mehato e ’meli', signOut: 'Tsoa', menu: 'Lethathamo',
     note: 'Mohlala o sebelisang lintlha tsa boiqapelo. Sistimi e etsa tlhahiso; liofisiri li etsa qeto.',
   },
@@ -124,13 +133,24 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
-        <Route path="/portal" element={<Suspense fallback={<Spinner />}><Portal /></Suspense>} />
+        <Route path="/portal" element={<Suspense fallback={<Spinner />}><Portal /></Suspense>}>
+          <Route index element={<PortalHome />} />
+          <Route path="returns" element={<PortalReturns />} />
+          <Route path="payments" element={<PortalPayments />} />
+          <Route path="enquiries" element={<PortalRequests key="enq" mode="enquiries" />} />
+          <Route path="objections" element={<PortalRequests key="obj" mode="objections" />} />
+          <Route path="forms" element={<PortalForms />} />
+          <Route path="tools" element={<PortalTools />} />
+          <Route path="einvoicing" element={<PortalEInvoicing />} />
+          <Route path="*" element={<Navigate to="/portal" replace />} />
+        </Route>
         <Route element={<Shell />}>
           <Route path="/queue" element={<Queue />} />
           <Route path="/claims/:id" element={<CaseView />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/groups" element={<Graph />} />
           <Route path="/groups/:gid" element={<Graph />} />
+          <Route path="/requests" element={<TaxpayerRequests />} />
           <Route path="/scan" element={<ScanInvoice />} />
           <Route path="/evaluation" element={<Evaluation />} />
           <Route path="/admin" element={<Admin />} />
