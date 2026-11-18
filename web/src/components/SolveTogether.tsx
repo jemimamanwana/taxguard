@@ -45,12 +45,10 @@ const ITEMS: Item[] = [
         <div className="w-full max-w-xs rounded-2xl bg-white p-5 shadow-[0_20px_40px_-24px_rgb(19_138_75/0.6)]">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <div className="text-xs text-muted num">#4182</div>
-              <div className="font-bold">Maluti Garments (Pty) Ltd</div>
+              <div className="font-bold">{lang === 'en' ? 'Textile exporter' : 'Moromeli oa masela kantle'}</div>
             </div>
             <span className="shrink-0 whitespace-nowrap rounded-full bg-fast-soft px-2.5 py-0.5 text-xs font-bold text-fast">{lang === 'en' ? 'Fast-track' : 'Tsela e potlakileng'}</span>
           </div>
-          <div className="mt-2 font-display text-2xl font-semibold num">M 48 200</div>
           <ol className="mt-4 space-y-2.5 text-sm">
             {(lang === 'en'
               ? ['Claim submitted', 'All 14 invoices matched', 'Exports confirmed by customs', 'Sent for payment']
@@ -80,11 +78,12 @@ const ITEMS: Item[] = [
         <div className="flex w-full max-w-md items-center gap-4">
           <div className="w-40 shrink-0 -rotate-3 rounded-md bg-white p-3.5 text-[10px] leading-relaxed shadow-[0_20px_40px_-20px_rgb(0_32_159/0.5)]">
             <div className="font-display text-sm font-semibold">Tax invoice</div>
-            <div className="text-muted">Katse Supplies Co.</div>
+            <div className="text-muted">{lang === 'en' ? 'Supplier (name hidden)' : 'Morekisi (lebitso le patiloe)'}</div>
             <div className="mt-2 border-t border-line pt-2">
-              <div className="flex justify-between"><span>Net</span><span className="num">M 271 870</span></div>
-              <div className="flex justify-between"><span>VAT 15%</span><span className="num">M 40 780</span></div>
-              <div className="mt-1 flex justify-between border-t border-line pt-1 font-bold"><span>Total</span><span className="num">M 312 650</span></div>
+              {/* amounts redacted: this page is public */}
+              <div className="flex items-center justify-between"><span>Net</span><span aria-hidden className="h-1.5 w-12 rounded bg-line" /></div>
+              <div className="flex items-center justify-between"><span>VAT 15%</span><span aria-hidden className="h-1.5 w-9 rounded bg-line" /></div>
+              <div className="mt-1 flex items-center justify-between border-t border-line pt-1 font-bold"><span>Total</span><span aria-hidden className="h-1.5 w-14 rounded bg-muted/40" /></div>
             </div>
             <div className="mt-3 h-1.5 w-2/3 rounded bg-line" /><div className="mt-1 h-1.5 w-1/2 rounded bg-line" />
           </div>
@@ -228,7 +227,6 @@ const ITEMS: Item[] = [
           <div className="mt-2 font-display text-sm font-semibold leading-tight">Litefo tsa ka tsa VAT</div>
           <div className="mt-2 rounded-xl border border-line p-2 text-[10px]">
             <div className="text-muted">Nako ea lekhetho 2026-10</div>
-            <div className="font-bold num">Tefo: M 48 200</div>
             <div className="mt-1 font-bold text-fast">E amohetsoe</div>
           </div>
           <div className="mt-2 rounded-xl border border-review bg-review-soft p-2 text-[10px]">

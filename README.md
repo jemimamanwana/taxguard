@@ -50,11 +50,47 @@ This gives you Postgres on an internal network, the API as a non-root, read-only
 
 ### Tests
 ```bash
-python -m pytest api/tests -q      # 17 tests: scoring, demo cases, roles, CSRF, sessions, lockout, 2-step login, encryption, audit chain
+python -m pytest api/tests -q      # 37 tests: scoring, demo cases, roles, CSRF, sessions, lockout, 2-step login, encryption, audit chain, taxpayer services, VAT e-filing, PAYE/WHT/income tax, account, tax clearance
 ```
 For frontend development run `npm run dev` in `web/` (http://localhost:5173, proxies `/api`).
 
-**Demo accounts** (demo mode, password `demo`): `auditor1` refund auditor · `auditor2` refund auditor · `analyst1` risk analyst · `special1` Special Sectors · `admin1` admin · taxpayer portal: `maluti`, `senqu`, `thababosiu`.
+**Demo accounts** (demo mode, password `demo`): `auditor1` refund auditor · `auditor2` refund auditor · `analyst1` risk analyst · `special1` Special Sectors · `admin1` admin · taxpayer portal: `maluti`, `senqu`, `thababosiu`, and `filer` (a taxpayer with an unfiled VAT return, for the e-filing demo).
+
+## Taxpayer services ("How can we Help you!")
+
+Sign in as a taxpayer (`maluti`, `senqu` or `thababosiu`) and the portal opens on seven services, styled after the RSL e-filing portal (orange and charcoal):
+
+| Service | What the taxpayer can do | Where it lives |
+|---|---|---|
+| e-Payments | Pay a tax and get a payment reference (PRN). No money moves; the portal never asks for card details | `/portal/payments` · `POST /api/portal/payments` |
+| File your tax returns | RSL-style e-filing for **VAT, PAYE, Withholding Tax and Income Tax**. VAT: E-File period list, VAT return with header block and return lines, VAT Schedule with the RSL "Add Record" transaction types, submit / nil return / amend, CSV upload and download, receipts and E-File history. A refund return becomes a refund claim that TaxGuard scores | `/portal/returns` · `/api/portal/vat/*` |
+| Enquiries & Complaints | Lodge an enquiry or complaint, get a reference, and read the officer's reply | `/portal/enquiries` · `/api/portal/requests` |
+| Find Forms & Instructions | Read or download demo guides (not official RSL forms) | `/portal/forms` (frontend only) |
+| Tax Tools & Resources | VAT calculator, due-date finder, late-payment estimate | `/portal/tools` (frontend only) |
+| Objections & Appeals | Object to a decision on one of your claims, then appeal once RSL has decided the objection | `/portal/objections` · `/api/portal/requests` |
+| E-Invoicing (Lekuka) | Issue e-invoices with server-computed totals, a verification code and a QR code, and cancel them | `/portal/einvoicing` · `/api/portal/einvoices` |
+| My account | Balance per tax type (owed, or a credit in the taxpayer's favour) and a running account statement, with **Pay now** for anything owed | `/portal/account` |
+| Tax clearance certificate | Checks that every return is filed and nothing is overdue, then issues a printable certificate with a QR verification code; otherwise lists exactly what to file or pay first | `/portal/clearance` |
+| Profile and registration | Registration, contact and refund bank details, and **eRegistration amendment** requests that go to the officer inbox | `/portal/profile` |
+
+Every demo taxpayer has returns to file: the latest month's PAYE and Withholding Tax, and the annual Income Tax return for the year to 31 March (overdue, so it blocks tax clearance until it is filed - a good demo story). `filer` also has an unfiled VAT return. Officers can check a clearance certificate under **Taxpayer requests**.
+
+Officers answer enquiries and decide objections under **Taxpayer requests** (`/requests`), where they can also check that an e-invoice is genuine. Every write goes into the audit log.
+
+Assumptions to confirm with RSL: VAT, PAYE and Withholding Tax are due on the 20th of the following month and the annual Income Tax return by 30 June; withholding rates (25%, 5% for resident contractors) and company income tax (25%, 10% manufacturing) are placeholders; a clearance certificate is valid for 12 months; the late-payment penalty (10%) and interest (1.5% a month) are placeholders the user can edit; the VAT rates offered are 15%, 10%, 9% and 0%.
+
+### VAT e-filing demo (2 minutes)
+
+1. Sign in as `filer` / `demo` and open **File your tax returns**. The E-File list shows the latest period as **UNFILED**, with older periods FILED (with receipts) or OVERDUE.
+2. Open the unfiled period. The **VAT Return** tab shows the RSL header block (TIN, legal name, addresses, VAT number, district, period, tax type, version) and the return lines, all at zero.
+3. On **VAT Schedule**, use **Add** to enter a few records (e.g. sales at 15%, exports at 0%, local purchases at 15%, electricity at 9%, imports paid at the border). VAT and the inclusive amount are worked out as you type; dates outside the period and repeated invoice numbers are caught. **Download** saves the schedule as CSV; **Upload** loads one back.
+4. Back on **VAT Return**, lines 1–11 have filled in from the schedule and the banner shows VAT payable or refundable.
+5. **Submit**, tick the declaration, and you get a receipt number. If the return is a refund, a refund claim is created and TaxGuard scores it within seconds. Sign in as `auditor1` and it is in the refund queue with its reasons.
+6. Open the period again to see it FILED; **Amend return** files version 2. Every filing is in **E-File History**.
+
+Return-line mapping assumptions (marked `ASSUMPTION` in `api/app/routers/vat.py`): 9% local purchases go on line 7b and 0% local purchases on 7c; imports are split over 8a (paid at the border), 8b/8c (other goods/services), 8d (deferred account / IVCF at 15%) and 8e (IVCF at 0%). Header addresses and the VAT number are synthetic, derived from the TIN.
+
+**Landing page photo:** `web/public/hero.jpg` is an AI-generated image (glass tower and clouds), so it is safe to publish. To change it, replace that file and rebuild.
 
 ## Demo script (the three cases the brief requires)
 

@@ -8,3 +8,8 @@ __pycache__/
 .pytest_cache/
 .pytest_cache/
 *.db
+
+
+# local-only: separate e-filing demo, and source photos (the AI-generated hero in web/public is committed)
+efiling/
+images/

@@ -52,7 +52,10 @@ export default function Login() {
 
   function finish(r: { user: User }) {
     session.set(r.user)
-    nav(r.user.role === 'taxpayer' ? '/portal' : '/queue')
+    // ?next= deep-links a taxpayer into a portal service; only internal /portal paths are honoured
+    const next = params.get('next') || ''
+    const portalNext = /^\/portal(\/[a-z-]+)?$/.test(next) ? next : '/portal'
+    nav(r.user.role === 'taxpayer' ? portalNext : '/queue')
   }
 
   async function login(u = username, p = password) {

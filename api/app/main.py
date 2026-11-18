@@ -13,6 +13,21 @@ from .hardening import BodyLimit, RateLimit, SecurityHeaders
 from .routers.claims import router as claims
 from .routers.invoices import router as invoices
 from .routers.misc import admin, auth, dash, evalr, graph, portal
+from .routers.services import officer_services, portal_services
+from .routers.vat import router as vat_efiling
+from .routers.taxpayer import officer as tp_officer
+from .routers.taxpayer import router as tp_services
+from .db import Base, SessionLocal, engine
+
+# Create any tables added since the database was seeded (existing tables are left untouched).
+Base.metadata.create_all(engine)
+if DEMO_MODE:  # add the e-filing demo account to databases seeded before it existed
+    try:
+        from .seed import ensure_filer_user
+        with SessionLocal() as _db:
+            ensure_filer_user(_db)
+    except Exception:  # never block startup on a demo convenience (e.g. an empty database)
+        pass
 
 Image.MAX_IMAGE_PIXELS = 40_000_000  # decompression-bomb guard for uploaded images
 
@@ -31,7 +46,7 @@ app.add_middleware(RateLimit)
 app.add_middleware(SecurityHeaders)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=TRUSTED_HOSTS)
 
-for r in (auth, claims, invoices, graph, dash, admin, portal, evalr):
+for r in (auth, claims, invoices, graph, dash, admin, portal, portal_services, officer_services, vat_efiling, tp_services, tp_officer, evalr):
     app.include_router(r, prefix="/api")
 
 
