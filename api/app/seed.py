@@ -126,6 +126,18 @@ USERS = [
 ]
 
 
+def database_has_data() -> bool:
+    """True when the claims table exists and has rows (used to avoid wiping a hosted database on every restart)."""
+    from sqlalchemy import inspect, text
+    try:
+        if not inspect(engine).has_table("claims"):
+            return False
+        with engine.connect() as c:
+            return (c.execute(text("select count(*) from claims")).scalar() or 0) > 0
+    except Exception:
+        return False
+
+
 def main(images: bool = True):
     t0 = time.time()
     Base.metadata.drop_all(engine)
@@ -200,4 +212,7 @@ def main(images: bool = True):
 
 
 if __name__ == "__main__":
-    main(images="--no-images" not in sys.argv)
+    if "--if-empty" in sys.argv and database_has_data():
+        print("database already seeded - skipping (pass LL_RESEED=1 to rebuild)")
+    else:
+        main(images="--no-images" not in sys.argv)

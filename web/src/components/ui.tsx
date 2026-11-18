@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { apiBlobUrl } from '../lib/api'
+import { QueuedError } from '../lib/offline'
 import { LANE_LABEL } from '../lib/format'
 
 export function Card({ title, actions, children, className = '', pad = true }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
@@ -110,6 +111,7 @@ export function Spinner({ label = 'Loading…' }: { label?: string }) {
 
 export function ErrorBox({ error }: { error: unknown }) {
   if (!error) return null
+  if (error instanceof QueuedError) return <div role="status" className="rounded-lg bg-brand-soft text-brand text-sm px-3 py-2">{error.message}</div>
   return <div className="rounded-lg bg-audit-soft text-audit text-sm px-3 py-2">{String((error as Error).message || error)}</div>
 }
 

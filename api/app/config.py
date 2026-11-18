@@ -9,6 +9,10 @@ EVAL_DIR = Path(os.getenv("LL_EVAL_DIR", ROOT / "eval" / "output"))
 SECRETS_DIR = Path(os.getenv("LL_SECRETS_DIR", DATA_DIR / ".secrets"))
 
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{(ROOT / 'data' / 'lekhetho.db').as_posix()}")
+# Hosted Postgres (e.g. Supabase) hands out postgres:// or postgresql:// URLs; use the psycopg 3 driver for them.
+for _prefix in ("postgres://", "postgresql://"):
+    if DATABASE_URL.startswith(_prefix):
+        DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len(_prefix):]
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -25,6 +29,12 @@ def _persistent_secret(name: str, env: str, nbytes: int = 32) -> bytes:
     """Secret from env var, else generated once and stored (owner-only) under SECRETS_DIR."""
     v = os.getenv(env)
     if v:
+        # hosted deployments: set a 64-character hex value (32 random bytes), e.g. from `python -c "import secrets; print(secrets.token_hex(32))"`
+        try:
+            if len(v) == nbytes * 2:
+                return bytes.fromhex(v)
+        except ValueError:
+            pass
         return v.encode()
     SECRETS_DIR.mkdir(parents=True, exist_ok=True)
     f = SECRETS_DIR / name

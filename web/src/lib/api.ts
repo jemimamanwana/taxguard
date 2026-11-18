@@ -4,16 +4,22 @@ export type User = { username: string; full_name: string; role: string; tin?: st
  * Session security model
  * - The session token lives in an HttpOnly, SameSite=Strict cookie set by the server: page scripts never see it.
  * - Every request sends the X-TaxGuard-CSRF header; the server rejects writes without it.
- * - Only non-secret profile info (name, role) is kept in sessionStorage, cleared when the tab closes.
+ * - Only non-secret profile info (name, role) is kept in localStorage so the installed app can reopen offline;
+ *   it is removed on sign-out together with any data saved for offline reading.
  */
+import { clearOfflineData, enqueue, QueuedError, queueLabel } from './offline'
 const USER_KEY = 'tg_user'
 const CSRF = { 'X-TaxGuard-CSRF': '1' }
 
 function safeGet(k: string): string | null {
-  try { return sessionStorage.getItem(k) } catch { return null }
+  try { return localStorage.getItem(k) ?? sessionStorage.getItem(k) } catch { return null }
 }
 function safeSet(k: string, v: string | null) {
-  try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v) } catch { /* storage blocked */ }
+  try {
+    sessionStorage.removeItem(k) // older builds kept it per tab
+    if (v === null) localStorage.removeItem(k)
+    else localStorage.setItem(k, v)
+  } catch { /* storage blocked */ }
 }
 
 export const session = {
@@ -32,7 +38,23 @@ export async function api<T = any>(path: string, opts: RequestInit & { json?: un
   if (opts.bearer) headers['Authorization'] = `Bearer ${opts.bearer}` // short-lived 2-step login token only
   let body = opts.body
   if (opts.json !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(opts.json) }
-  const r = await fetch(`/api${path}`, { ...opts, headers, body, credentials: 'same-origin' })
+  // Offline: keep allowed taxpayer submissions in the outbox and send them when the connection returns
+  const label = queueLabel(path, opts.method || 'GET')
+  const user = session.user()?.username
+  const queue = async () => {
+    await enqueue({ user: user!, path, method: 'POST', body: typeof body === 'string' ? body : null, label: label! })
+    throw new QueuedError(label!)
+  }
+  if (label && user && typeof navigator !== 'undefined' && navigator.onLine === false) return queue()
+  let r: Response
+  try {
+    r = await fetch(`/api${path}`, { ...opts, headers, body, credentials: 'same-origin' })
+  } catch {
+    if (label && user) return queue()
+    throw new ApiError(0, (opts.method || 'GET').toUpperCase() === 'GET'
+      ? 'No connection, and this page has not been saved for offline use yet. Open it once while online.'
+      : 'No connection. Please try again when you are back online.')
+  }
   if (r.status === 401 && !path.startsWith('/auth/')) {
     let msg = 'Session ended'
     try { msg = (await r.clone().json()).detail } catch { /* */ }
@@ -49,6 +71,7 @@ export async function api<T = any>(path: string, opts: RequestInit & { json?: un
 
 export async function logout(reason?: string) {
   try { await api('/auth/logout', { method: 'POST' }) } catch { /* already gone */ }
+  await clearOfflineData()
   session.clear()
   window.location.href = reason ? `/login?reason=${encodeURIComponent(reason)}` : '/login'
 }

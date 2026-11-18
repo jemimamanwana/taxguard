@@ -9,6 +9,7 @@ networkx==3.6.1
 pillow==11.3.0
 python-multipart
 pyjwt
+cryptography==48.0.0
 anthropic
 matplotlib
 pytest

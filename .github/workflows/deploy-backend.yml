@@ -1,0 +1,39 @@
+name: deploy-backend
+# Pushes the backend (Dockerfile) to a free Hugging Face Space whenever main changes.
+# One-time setup in GitHub > Settings > Secrets and variables > Actions:
+#   secret   HF_TOKEN  - a Hugging Face access token with "write" permission
+#   variable HF_SPACE  - your Space, e.g.  your-hf-username/taxguard
+# The job is skipped until HF_SPACE is set, so it never fails for people without a Space.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  huggingface:
+    if: ${{ vars.HF_SPACE != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Push to Hugging Face Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ vars.HF_SPACE }}
+        run: |
+          set -e
+          # Spaces read their settings from front matter at the top of README.md
+          printf -- '---\ntitle: TaxGuard\ncolorFrom: blue\ncolorTo: green\nsdk: docker\napp_port: 8000\npinned: false\n---\n\n' > README.hf
+          cat README.md >> README.hf && mv README.hf README.md
+          git config user.name "deploy-bot"
+          git config user.email "deploy-bot@users.noreply.github.com"
+          git lfs install
+          git checkout --orphan hf-deploy
+          git lfs track "*.png" "*.jpg" "*.jpeg" "*.pdf"
+          git add -A
+          git commit -q -m "Deploy ${GITHUB_SHA::7}"
+          git push --force "https://hf:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE}" hf-deploy:main
