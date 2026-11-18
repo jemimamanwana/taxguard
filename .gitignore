@@ -10,7 +10,6 @@ __pycache__/
 *.db
 
 
-# local-only: separate e-filing demo, and photos we have no rights to publish
+# local-only: separate e-filing demo, and source photos (the AI-generated hero in web/public is committed)
 efiling/
 images/
-web/public/hero.jpg

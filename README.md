@@ -90,7 +90,7 @@ Assumptions to confirm with RSL: VAT, PAYE and Withholding Tax are due on the 20
 
 Return-line mapping assumptions (marked `ASSUMPTION` in `api/app/routers/vat.py`): 9% local purchases go on line 7b and 0% local purchases on 7c; imports are split over 8a (paid at the border), 8b/8c (other goods/services), 8d (deferred account / IVCF at 15%) and 8e (IVCF at 0%). Header addresses and the VAT number are synthetic, derived from the TIN.
 
-**Landing page photo:** the hero image is not in the repo (we have no rights to publish the one used locally). Put a photo you are allowed to use at `web/public/hero.jpg` and rebuild; without it the hero shows a plain colour block.
+**Landing page photo:** `web/public/hero.jpg` is an AI-generated image (glass tower and clouds), so it is safe to publish. To change it, replace that file and rebuild.
 
 ## Demo script (the three cases the brief requires)
 
