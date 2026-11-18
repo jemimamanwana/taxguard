@@ -19,6 +19,11 @@ const Admin = lazy(() => import('./pages/Admin'))
 const Portal = lazy(() => import('./pages/Portal'))
 const PortalHome = lazy(() => import('./pages/portal/Home'))
 const PortalReturns = lazy(() => import('./pages/portal/Returns'))
+const PortalVatReturn = lazy(() => import('./pages/portal/VatReturn'))
+const PortalOtherReturn = lazy(() => import('./pages/portal/OtherReturn'))
+const PortalAccount = lazy(() => import('./pages/portal/Account'))
+const PortalClearance = lazy(() => import('./pages/portal/Clearance'))
+const PortalProfile = lazy(() => import('./pages/portal/Profile'))
 const PortalPayments = lazy(() => import('./pages/portal/Payments'))
 const PortalRequests = lazy(() => import('./pages/portal/Requests'))
 const PortalForms = lazy(() => import('./pages/portal/Forms'))
@@ -136,6 +141,11 @@ export default function App() {
         <Route path="/portal" element={<Suspense fallback={<Spinner />}><Portal /></Suspense>}>
           <Route index element={<PortalHome />} />
           <Route path="returns" element={<PortalReturns />} />
+          <Route path="returns/:period" element={<PortalVatReturn />} />
+          <Route path="returns/:tax/:period" element={<PortalOtherReturn />} />
+          <Route path="account" element={<PortalAccount />} />
+          <Route path="clearance" element={<PortalClearance />} />
+          <Route path="profile" element={<PortalProfile />} />
           <Route path="payments" element={<PortalPayments />} />
           <Route path="enquiries" element={<PortalRequests key="enq" mode="enquiries" />} />
           <Route path="objections" element={<PortalRequests key="obj" mode="objections" />} />

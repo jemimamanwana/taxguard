@@ -13,18 +13,18 @@ type Lane = 'fast' | 'review' | 'audit'
 
 // Anonymised example claims for the officer board. This page is public, so no taxpayer is named:
 // each slip shows only a generic business type (Sesotho: draft translations).
-const SLIPS: { id: number; name: Record<Lang, string>; amount: string; score: number; lane: Lane; reason: { en: string; st: string } }[] = [
-  { id: 4182, name: { en: 'Textile exporter', st: 'Moromeli oa masela kantle' }, amount: 'M 48 200', score: 6, lane: 'fast',
+const SLIPS: { name: Record<Lang, string>; score: number; lane: Lane; reason: { en: string; st: string } }[] = [
+  { name: { en: 'Textile exporter', st: 'Moromeli oa masela kantle' }, score: 6, lane: 'fast',
     reason: { en: 'Exports match customs records', st: 'Thepa e romeletsoeng kantle e lumellana le litlaleho tsa meeli' } },
-  { id: 4190, name: { en: 'Freight company', st: 'Khamphani ea lipalangoang' }, amount: 'M 1 204 000', score: 27, lane: 'review',
+  { name: { en: 'Freight company', st: 'Khamphani ea lipalangoang' }, score: 27, lane: 'review',
     reason: { en: 'Refund is 3× its usual size', st: 'Tefo e kholo ka makhetlo a 3 ho feta kamehla' } },
-  { id: 4177, name: { en: 'Wholesale supplier', st: 'Morekisi oa thepa e ngata' }, amount: 'M 312 650', score: 58, lane: 'audit',
+  { name: { en: 'Wholesale supplier', st: 'Morekisi oa thepa e ngata' }, score: 58, lane: 'audit',
     reason: { en: 'Supplier never declared these sales', st: 'Morekisi ha a ka a phatlalatsa thekiso ena' } },
-  { id: 4185, name: { en: 'Farming co-operative', st: 'Mokhatlo oa lihoai' }, amount: 'M 22 900', score: 3, lane: 'fast',
+  { name: { en: 'Farming co-operative', st: 'Mokhatlo oa lihoai' }, score: 3, lane: 'fast',
     reason: { en: 'Clean filing record for 4 years', st: 'Tlaleho e hloekileng ea ho faela ka lilemo tse 4' } },
-  { id: 4193, name: { en: 'Hardware retailer', st: 'Lebenkele la lisebelisoa' }, amount: 'M 86 400', score: 19, lane: 'review',
+  { name: { en: 'Hardware retailer', st: 'Lebenkele la lisebelisoa' }, score: 19, lane: 'review',
     reason: { en: 'Two invoices have no photo', st: 'Li-invoice tse peli ha li na foto' } },
-  { id: 4171, name: { en: 'Holding company', st: 'Khamphani e ts’oereng tse ling' }, amount: 'M 2 870 000', score: 71, lane: 'audit',
+  { name: { en: 'Holding company', st: 'Khamphani e ts’oereng tse ling' }, score: 71, lane: 'audit',
     reason: { en: 'Same invoice claimed twice', st: 'Invoice e le ’ngoe e kopiloe habeli' } },
 ]
 
@@ -35,7 +35,7 @@ const CARD_TEXT: Record<ServiceKey, Record<Lang, string>> = {
     st: 'Lefa VAT, PAYE, lekhetho la chelete le makhetho a mang inthaneteng ka banka, M-Pesa, EcoCash kapa karete. U fumana nomoro ea tefo hang-hang.',
   },
   returns: {
-    en: 'File your VAT return and claim a refund when the VAT you paid is more than the VAT you charged. Add photos of your invoices and follow each claim as it is checked.',
+    en: 'File your VAT, PAYE, withholding tax and income tax returns online, just like the RSL e-filing portal. VAT refunds go straight to an officer with your invoice photos.',
     st: 'Faela poleloana ea VAT ’me u kope tefo ha VAT eo u e lefileng e feta eo u e bokeletseng. Kenya lifoto tsa li-invoice ’me u latele kopo ea hau.',
   },
   enquiries: {
@@ -57,6 +57,18 @@ const CARD_TEXT: Record<ServiceKey, Record<Lang, string>> = {
   einvoicing: {
     en: 'Create e-invoices through Lekuka. We work out the VAT and totals, and add a code your buyer can use to check the invoice is genuine.',
     st: 'Etsa li-invoice tsa elektroniki ka Lekuka. Re bala VAT le kakaretso, ’me re kenya khoutu eo moreki a ka e sebelisang ho netefatsa invoice.',
+  },
+  account: {
+    en: 'See what you owe or are owed for VAT, PAYE, withholding tax and income tax, with a full account statement and a Pay now button.',
+    st: 'Bona seo u se kolotang kapa seo u se kolotoang bakeng sa VAT, PAYE, lekhetho le khaotsoang le lekhetho la chelete, le tlaleho e feletseng ea akhaonte.',
+  },
+  clearance: {
+    en: 'Need a tax clearance certificate for a tender or a licence? We check your returns and balances and issue it straight away when you are up to date.',
+    st: 'U hloka setifikeiti sa tumello ea lekhetho bakeng sa thendara kapa laesense? Re hlahloba lipoleloana le lichelete tsa hau ’me re se fana hang ha u le maemong.',
+  },
+  profile: {
+    en: 'Check your registration details and ask us to update your address, contact details or the bank account your refunds are paid into.',
+    st: 'Hlahloba lintlha tsa ngoliso ea hau ’me u re kope ho nchafatsa aterese, lintlha tsa ho ikopanya kapa akhaonte ea banka e lefelloang litefo.',
   },
 }
 
@@ -169,11 +181,9 @@ function Board({ t, lang }: { t: typeof T.en; lang: Lang }) {
             </div>
             <div className={`space-y-2 rounded-2xl ${LANE_STYLE[l].soft} p-1.5 sm:p-2`}>
               {SLIPS.filter(s => s.lane === l).map((s, i) => (
-                <article key={s.id} className="slip rounded-xl bg-white p-2.5 shadow-[0_1px_0_var(--color-line),0_8px_24px_-12px_rgb(0_32_159/0.35)] sm:p-3"
+                <article key={s.name.en} className="slip rounded-xl bg-white p-2.5 shadow-[0_1px_0_var(--color-line),0_8px_24px_-12px_rgb(0_32_159/0.35)] sm:p-3"
                   style={{ animationDelay: `${250 + i * 420 + ['fast', 'review', 'audit'].indexOf(l) * 140}ms` }}>
-                  <div className="text-[11px] text-muted num">#{s.id}</div>
-                  <div className="mt-0.5 text-[13px] font-bold leading-snug sm:text-sm">{s.name[lang]}</div>
-                  <div className="mt-1 text-base font-semibold num sm:text-lg">{s.amount}</div>
+                  <div className="text-[13px] font-bold leading-snug sm:text-sm">{s.name[lang]}</div>
                   <div className="mt-2 flex items-center gap-1.5" aria-label={`${t.score} ${s.score}`}>
                     <div className="h-1 flex-1 overflow-hidden rounded-full bg-line">
                       <div className={`h-full ${LANE_STYLE[l].rail}`} style={{ width: `${s.score}%` }} />
@@ -232,7 +242,7 @@ export default function Landing() {
         {/* hero: tall photo left, serif headline right, service cards overlapping the photo */}
         <section aria-labelledby="hero-title" className="lg:grid lg:grid-cols-[30%_1fr]">
           <div className="h-[220px] overflow-hidden bg-brand-soft lg:h-[900px]">
-            <img src="/hero.jpg" alt="" onError={e => { e.currentTarget.style.display = 'none' }} className="h-full w-full object-cover object-[50%_40%] lg:object-[62%_50%]" />
+            <img src="/hero.jpg" alt="" onError={e => { e.currentTarget.style.display = 'none' }} className="h-full w-full object-cover object-[30%_55%] lg:object-[24%_50%]" />
           </div>
           <div className="min-w-0 px-4 pb-16 pt-6 sm:px-6 lg:pb-24 lg:pl-16 lg:pr-12 lg:pt-20">
             <h1 id="hero-title" className="font-caslon text-[36px] leading-[1.15] tracking-[-0.01em] text-ink lg:text-[64px] lg:leading-[1.1]">

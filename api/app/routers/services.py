@@ -24,7 +24,7 @@ officer_services = APIRouter(prefix="/services", tags=["taxpayer services"])
 TAX_TYPES = ("VAT", "Income Tax", "PAYE", "Simplified Business Tax", "Customs", "Withholding Tax")
 METHODS = ("bank_transfer", "mpesa", "ecocash", "card")
 VAT_RATES = (0.15, 0.10, 0.09, 0.0)
-REQ_PREFIX = {"enquiry": "ENQ", "complaint": "CMP", "objection": "OBJ", "appeal": "APL"}
+REQ_PREFIX = {"enquiry": "ENQ", "complaint": "CMP", "objection": "OBJ", "appeal": "APL", "amendment": "AMD"}
 PERIOD = r"^20\d{2}-(0[1-9]|1[0-2])$"
 
 
@@ -46,10 +46,13 @@ def overview(db: Session = Depends(get_db), user: User = Depends(require("taxpay
     last = db.query(VatReturn).filter(VatReturn.tin == tp.tin).order_by(VatReturn.period.desc()).first()
     open_reqs = db.query(ServiceRequest).filter(ServiceRequest.tin == tp.tin, ServiceRequest.status != "resolved").count()
     answered = db.query(ServiceRequest).filter(ServiceRequest.tin == tp.tin, ServiceRequest.reply.isnot(None)).count()
+    from .taxpayer import efile_rows  # local import: taxpayer.py builds on this module
+    open_returns = [r for r in efile_rows(db, tp) if r["status"] == "UNFILED"]
     return {
         "taxpayer": {"tin": tp.tin, "name": tp.name, "sector": tp.sector, "town": tp.town},
         "last_return": {"period": last.period, "net_vat": last.net_vat, "filed_on": last.filed_on} if last else None,
         "open_requests": open_reqs, "answered_requests": answered,
+        "returns_due": len(open_returns), "returns_overdue": sum(1 for r in open_returns if r["overdue"]),
         "payments": db.query(Payment).filter(Payment.tin == tp.tin).count(),
         "einvoices": db.query(EInvoice).filter(EInvoice.tin == tp.tin).count(),
     }
@@ -79,7 +82,11 @@ def my_payments(db: Session = Depends(get_db), user: User = Depends(require("tax
         paid = sum(p.amount for p in rows if p.tax_type == "VAT" and p.period == last.period)
         due = {"tax_type": "VAT", "period": last.period, "assessed": round(last.net_vat, 2),
                "paid": round(paid, 2), "outstanding": round(max(0.0, last.net_vat - paid), 2)}
-    return {"payments": [_pay_out(p) for p in rows], "due": due, "tax_types": TAX_TYPES, "methods": METHODS}
+    from .taxpayer import account  # local import: taxpayer.py builds on this module's Payment records
+    names = {"VAT": "VAT", "PAYE": "PAYE", "WHT": "Withholding Tax", "CIT": "Income Tax"}
+    owed = [{"code": b["code"], "tax_type": names[b["code"]], "name": b["name"], "amount": b["balance"], "overdue": b["overdue"]}
+            for b in account(db, tp)["balances"] if b["balance"] > 0.005]
+    return {"payments": [_pay_out(p) for p in rows], "due": due, "owed": owed, "tax_types": TAX_TYPES, "methods": METHODS}
 
 
 @portal_services.post("/payments")
@@ -97,7 +104,7 @@ def make_payment(body: PaymentIn, db: Session = Depends(get_db), user: User = De
 
 # ------------------------------------------------------------------ enquiries, complaints, objections, appeals
 class RequestIn(BaseModel):
-    kind: Literal["enquiry", "complaint", "objection", "appeal"]
+    kind: Literal["enquiry", "complaint", "objection", "appeal", "amendment"]
     category: str = Field(min_length=2, max_length=40)
     subject: str = Field(min_length=3, max_length=160)
     message: str = Field(min_length=10, max_length=4000)

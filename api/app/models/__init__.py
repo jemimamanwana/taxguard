@@ -226,7 +226,7 @@ class ServiceRequest(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     ref: Mapped[str] = mapped_column(String(24), unique=True, index=True)
     tin: Mapped[str] = mapped_column(String(16), index=True)
-    kind: Mapped[str] = mapped_column(String(12), index=True)  # enquiry / complaint / objection / appeal
+    kind: Mapped[str] = mapped_column(String(12), index=True)  # enquiry / complaint / objection / appeal / amendment
     category: Mapped[str] = mapped_column(String(40))
     subject: Mapped[str] = mapped_column(String(160))
     message: Mapped[str] = mapped_column(Text)
@@ -255,4 +255,53 @@ class EInvoice(Base):
     total: Mapped[float] = mapped_column(Float)
     code: Mapped[str] = mapped_column(String(16), index=True)  # verification code printed on the invoice
     status: Mapped[str] = mapped_column(String(12), default="issued")  # issued / cancelled
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class VatFiling(Base):
+    """A VAT return filed through the e-filing portal (RSL-style): the full schedule, the computed return lines,
+    the version (1 = original, 2+ = amendments) and the receipt number."""
+    __tablename__ = "vat_filings"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tin: Mapped[str] = mapped_column(String(16), index=True)
+    period: Mapped[str] = mapped_column(String(7), index=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    nil: Mapped[bool] = mapped_column(Boolean, default=False)
+    schedule: Mapped[list] = mapped_column(JSON)
+    lines: Mapped[dict] = mapped_column(JSON)
+    output_vat: Mapped[float] = mapped_column(Float)
+    input_vat: Mapped[float] = mapped_column(Float)
+    net_vat: Mapped[float] = mapped_column(Float)
+    receipt: Mapped[str] = mapped_column(String(24), unique=True, index=True)
+    claim_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    filed_by: Mapped[str] = mapped_column(String(40))
+    filed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class TaxFiling(Base):
+    """Non-VAT returns filed through the portal: PAYE, Withholding Tax and Income Tax (one row per version)."""
+    __tablename__ = "tax_filings"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tin: Mapped[str] = mapped_column(String(16), index=True)
+    tax_type: Mapped[str] = mapped_column(String(8), index=True)  # PAYE / WHT / CIT
+    period: Mapped[str] = mapped_column(String(8), index=True)    # 2026-10 (monthly) or TY2026 (annual)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    nil: Mapped[bool] = mapped_column(Boolean, default=False)
+    data: Mapped[dict] = mapped_column(JSON)
+    liability: Mapped[float] = mapped_column(Float)  # amount payable (negative = credit / refund)
+    receipt: Mapped[str] = mapped_column(String(24), unique=True, index=True)
+    filed_by: Mapped[str] = mapped_column(String(40))
+    filed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class TaxClearance(Base):
+    """Tax clearance certificate issued through the portal after the compliance checks pass."""
+    __tablename__ = "tax_clearances"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    number: Mapped[str] = mapped_column(String(24), unique=True, index=True)
+    tin: Mapped[str] = mapped_column(String(16), index=True)
+    purpose: Mapped[str] = mapped_column(String(80))
+    issued_on: Mapped[str] = mapped_column(String(10))
+    valid_until: Mapped[str] = mapped_column(String(10))
+    code: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

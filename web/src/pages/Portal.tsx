@@ -15,7 +15,7 @@ const T = {
 export type PortalOverview = {
   taxpayer: { tin: string; name: string; sector: string; town: string }
   last_return: { period: string; net_vat: number; filed_on: string } | null
-  open_requests: number; answered_requests: number; payments: number; einvoices: number
+  open_requests: number; answered_requests: number; payments: number; einvoices: number; returns_due: number; returns_overdue: number
 }
 
 /** Taxpayer portal shell: RSL-style TIN pill + name bar, service tabs, and the page for the current service. */

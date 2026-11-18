@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useT } from '../../lib/i18n'
 import { api } from '../../lib/api'
 import { M } from '../../lib/format'
@@ -11,14 +12,14 @@ const METHOD_LABEL: Record<string, string> = { bank_transfer: 'Bank transfer (EF
 const T = {
   en: {
     title: 'e-Payments', sub: 'Pay a tax and get a payment reference number (PRN) straight away. Demo only: no money moves.',
-    due: 'Amount due on your latest VAT return', assessed: 'Assessed', paid: 'Paid', outstanding: 'Outstanding', payThis: 'Pay this amount',
+    owed: 'What you owe RSL', overdueAmt: 'Overdue:', notYetDue: 'Not yet due', payThis: 'Pay this amount',
     make: 'Make a payment', taxType: 'Tax type', period: 'Tax period (YYYY-MM)', amount: 'Amount (Maloti)', method: 'Payment method',
     pay: 'Pay now', done: 'Payment received. Your reference is', history: 'Payment history', none: 'No payments yet.',
     ref: 'Reference', date: 'Date', cardNote: 'In the live service you would be sent to your bank’s secure page. This demo never asks for card details.',
   },
   st: {
     title: 'Litefo tsa elektroniki', sub: 'Lefa lekhetho ’me u fumane nomoro ea tefo (PRN) hang-hang. Ke mohlala feela: ha ho chelete e tsamaeang.',
-    due: 'Chelete e lokelang ho lefuoa ho poleloana ea ho qetela ea VAT', assessed: 'E hakantsoe', paid: 'E lefiloe', outstanding: 'E setseng', payThis: 'Lefa chelete ena',
+    owed: 'Seo u se kolotang RSL', overdueAmt: 'E fetile nako:', notYetDue: 'Ha e so fihle nako', payThis: 'Lefa chelete ena',
     make: 'Etsa tefo', taxType: 'Mofuta oa lekhetho', period: 'Nako ea lekhetho (YYYY-MM)', amount: 'Chelete (Maloti)', method: 'Mokhoa oa ho lefa',
     pay: 'Lefa joale', done: 'Tefo e amohetsoe. Nomoro ea hau ke', history: 'Nalane ea litefo', none: 'Ha ho litefo hajoale.',
     ref: 'Nomoro', date: 'Letsatsi', cardNote: 'Tšebeletsong ea nnete u ne u tla romeloa leqepheng le sireletsehileng la banka ea hau. Mohlala ona ha o kope lintlha tsa karete.',
@@ -27,7 +28,7 @@ const T = {
 
 type PayData = {
   payments: { ref: string; tax_type: string; period: string; amount: number; method: string; status: string; created_at: string }[]
-  due: { tax_type: string; period: string; assessed: number; paid: number; outstanding: number } | null
+  owed: { code: string; tax_type: string; name: string; amount: number; overdue: number }[]
   tax_types: string[]; methods: string[]
 }
 
@@ -36,7 +37,8 @@ const thisPeriod = () => new Date().toISOString().slice(0, 7)
 export default function Payments() {
   const t = useT(T)
   const data = useAsync<PayData>(() => api('/portal/payments'), [])
-  const [form, setForm] = useState({ tax_type: 'VAT', period: thisPeriod(), amount: '', method: 'bank_transfer' })
+  const [qs] = useSearchParams()
+  const [form, setForm] = useState({ tax_type: qs.get('tax') || 'VAT', period: qs.get('period') || thisPeriod(), amount: qs.get('amount') || '', method: 'bank_transfer' })
   const [err, setErr] = useState<unknown>(null)
   const [done, setDone] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -56,15 +58,23 @@ export default function Payments() {
     <>
       <PageTitle title={t.title} sub={t.sub} />
       {data.loading && !d ? <Spinner /> : <ErrorBox error={data.error} />}
-      {d?.due && d.due.outstanding > 0 && (
-        <div className="bg-white rounded-xl border border-line border-l-4 border-l-brand p-3">
-          <div className="text-sm font-semibold">{t.due} · {d.due.period}</div>
-          <dl className="mt-1 grid grid-cols-3 gap-2 text-sm">
-            <div><dt className="text-xs text-muted">{t.assessed}</dt><dd className="num">{M(d.due.assessed, 2)}</dd></div>
-            <div><dt className="text-xs text-muted">{t.paid}</dt><dd className="num">{M(d.due.paid, 2)}</dd></div>
-            <div><dt className="text-xs text-muted">{t.outstanding}</dt><dd className="num font-semibold text-brand">{M(d.due.outstanding, 2)}</dd></div>
-          </dl>
-          <Btn tone="ghost" className="mt-2" onClick={() => setForm({ ...form, tax_type: 'VAT', period: d.due!.period, amount: String(d.due!.outstanding) })}>{t.payThis}</Btn>
+      {d && d.owed.length > 0 && (
+        <div className="rounded-xl border border-line border-l-4 border-l-brand bg-white p-3">
+          <div className="text-sm font-semibold">{t.owed}</div>
+          <ul className="mt-2 divide-y divide-line">
+            {d.owed.map(o => (
+              <li key={o.code} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div>
+                  <div className="text-sm font-medium">{o.name}</div>
+                  <div className={`text-xs ${o.overdue > 0 ? 'text-audit' : 'text-muted'}`}>{o.overdue > 0 ? `${t.overdueAmt} ${M(o.overdue, 2)}` : t.notYetDue}</div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="font-semibold num text-brand">{M(o.amount, 2)}</span>
+                  <Btn tone="ghost" onClick={() => setForm({ ...form, tax_type: o.tax_type, amount: String(o.amount) })}>{t.payThis}</Btn>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {d && (

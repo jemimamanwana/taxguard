@@ -33,7 +33,10 @@ export default function TaxpayerRequests() {
           </ul>
         )
       )}
-      <VerifyInvoice />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <VerifyInvoice />
+        <VerifyClearance />
+      </div>
     </div>
   )
 }
@@ -72,6 +75,33 @@ function ReplyBox({ r, onDone }: { r: Req; onDone: () => void }) {
         <Btn disabled={busy || reply.trim().length < 5 || (decision && !outcome)} onClick={() => send('resolved')}>Reply and resolve</Btn>
       </div>
     </div>
+  )
+}
+
+function VerifyClearance() {
+  const [number, setNumber] = useState('')
+  const [code, setCode] = useState('')
+  const [res, setRes] = useState<{ valid: boolean; expired?: boolean; name?: string; tin?: string; valid_until?: string; purpose?: string } | null>(null)
+  const [err, setErr] = useState<unknown>(null)
+  async function check() {
+    setErr(null); setRes(null)
+    try { setRes(await api(`/services/clearance/verify?number=${encodeURIComponent(number.trim())}&code=${encodeURIComponent(code.trim())}`)) } catch (e) { setErr(e) }
+  }
+  return (
+    <Card title="Check a tax clearance certificate">
+      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <label className="block text-xs font-medium text-muted">Certificate number<input className={`${inputCls} num`} value={number} onChange={e => setNumber(e.target.value)} placeholder="TCC-…" /></label>
+        <label className="block text-xs font-medium text-muted">Verification code<input className={`${inputCls} font-mono uppercase`} value={code} onChange={e => setCode(e.target.value)} /></label>
+        <Btn onClick={check} disabled={!number.trim() || !code.trim()}>Check</Btn>
+      </div>
+      <div className="mt-2"><ErrorBox error={err} /></div>
+      {res && (
+        <div role="status" className={`mt-2 rounded-lg px-3 py-2 text-sm ${res.valid ? 'bg-fast-soft text-fast' : res.expired ? 'bg-review-soft text-review' : 'bg-audit-soft text-audit'}`}>
+          {res.valid ? `Genuine and valid · ${res.name} (${res.tin}) · until ${res.valid_until} · ${res.purpose}`
+            : res.expired ? `Genuine but expired on ${res.valid_until} · ${res.name}` : 'Not valid: the number and code do not match a certificate RSL issued.'}
+        </div>
+      )}
+    </Card>
   )
 }
 

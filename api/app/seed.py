@@ -36,6 +36,34 @@ def initial_password(username: str, created: dict) -> str:
     return pw
 
 
+def ensure_filer_user(db, created: dict | None = None) -> str | None:
+    """Demo account 'filer': a real synthetic taxpayer who filed every month but has not yet filed the latest
+    complete period, so the RSL-style e-filing flow can be shown on a genuinely UNFILED return.
+    Picked from the data (not hard-coded), so it survives regenerating the dataset. Idempotent."""
+    from sqlalchemy import func as _f
+
+    from .models import Taxpayer, VatReturn
+    if db.get(User, "filer"):
+        return db.get(User, "filer").tin
+    latest = db.query(_f.max(VatReturn.period)).scalar()
+    if not latest:
+        return None
+    y, m = map(int, latest.split("-"))
+    prev = f"{y - (m == 1)}-{(m - 2) % 12 + 1:02d}"
+    last = db.query(VatReturn.tin, _f.max(VatReturn.period).label("p"), _f.count().label("n")).group_by(VatReturn.tin).subquery()
+    has_claims = {t for (t,) in db.query(Claim.tin).distinct()}
+    cands = (db.query(Taxpayer).join(last, last.c.tin == Taxpayer.tin)
+             .filter(last.c.p == prev, last.c.n >= 6, Taxpayer.is_foreign.is_(False), Taxpayer.town.notin_(["", "-"]))
+             .order_by(Taxpayer.tin).all())
+    tp = next((t for t in cands if t.tin not in has_claims), cands[0] if cands else None)
+    if not tp:
+        return None
+    db.add(User(username="filer", full_name="Taxpayer portal (filer)", role="taxpayer",
+                password_hash=hash_password(initial_password("filer", created if created is not None else {})), tin=tp.tin))
+    db.commit()
+    return tp.tin
+
+
 def load_settings(db) -> dict:
     s = db.get(Setting, "scoring")
     merged = json.loads(json.dumps(DEFAULT_SETTINGS))
@@ -139,6 +167,8 @@ def main(images: bool = True):
     for uname, key in [("maluti", "ordinary_fast_track"), ("senqu", "exception_capital"), ("thababosiu", "human_review_abuse")]:
         db.add(User(username=uname, full_name=f"Taxpayer portal ({uname})", role="taxpayer",
                     password_hash=hash_password(initial_password(uname, created)), tin=demo[key]))
+    db.commit()
+    ensure_filer_user(db, created)  # taxpayer with an unfiled latest VAT return, for the e-filing demo
     if created:
         SECRETS_DIR.mkdir(parents=True, exist_ok=True)
         f = SECRETS_DIR / "initial_passwords.txt"

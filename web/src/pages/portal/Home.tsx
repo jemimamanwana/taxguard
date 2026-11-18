@@ -7,8 +7,8 @@ import { SERVICES } from './services'
 import type { PortalOverview } from '../Portal'
 
 const T = {
-  en: { help: 'How can we Help you!', lastReturn: 'Last VAT return', payable: 'payable', refundable: 'refundable', open: 'open requests', answered: 'replies from RSL', invoices: 'e-invoices issued' },
-  st: { help: 'Re ka u thusa joang!', lastReturn: 'Poleloana ea ho qetela ea VAT', payable: 'e lokelang ho lefuoa', refundable: 'e lokelang ho khutlisoa', open: 'likopo tse bulehileng', answered: 'likarabo tse tsoang RSL', invoices: 'li-invoice tse ntšitsoeng' },
+  en: { help: 'How can we Help you!', lastReturn: 'Last VAT return', payable: 'payable', refundable: 'refundable', open: 'open requests', answered: 'replies from RSL', invoices: 'e-invoices issued', due: 'returns to file', overdue: 'overdue' },
+  st: { help: 'Re ka u thusa joang!', lastReturn: 'Poleloana ea ho qetela ea VAT', payable: 'e lokelang ho lefuoa', refundable: 'e lokelang ho khutlisoa', open: 'likopo tse bulehileng', answered: 'likarabo tse tsoang RSL', invoices: 'li-invoice tse ntšitsoeng', due: 'lipoleloana tse lokelang ho faeloa', overdue: 'tse fetileng nako' },
 }
 
 export default function PortalHome() {
@@ -25,8 +25,8 @@ export default function PortalHome() {
           <Tile label={t.lastReturn} value={d.last_return ? M(Math.abs(d.last_return.net_vat)) : '—'}
             sub={d.last_return ? `${d.last_return.period} · ${d.last_return.net_vat >= 0 ? t.payable : t.refundable}` : ''} />
           <Tile label={t.open} value={String(d.open_requests)} />
+          <Link to="/portal/returns" className="block"><Tile label={t.due} value={String(d.returns_due)} sub={d.returns_overdue ? `${d.returns_overdue} ${t.overdue}` : ''} alert={d.returns_overdue > 0} /></Link>
           <Tile label={t.answered} value={String(d.answered_requests)} />
-          <Tile label={t.invoices} value={String(d.einvoices)} />
         </div>
       )}
       <h1 className="text-2xl font-bold text-brand pt-2">{t.help}</h1>
@@ -48,12 +48,12 @@ export default function PortalHome() {
   )
 }
 
-function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Tile({ label, value, sub, alert }: { label: string; value: string; sub?: string; alert?: boolean }) {
   return (
-    <div className="bg-white rounded-lg border border-line border-l-4 border-l-brand px-3 py-2">
+    <div className={`h-full bg-white rounded-lg border border-line border-l-4 px-3 py-2 ${alert ? "border-l-audit" : "border-l-brand"}`}>
       <div className="text-[11px] text-muted leading-tight">{label}</div>
       <div className="text-lg font-semibold num">{value}</div>
-      {sub && <div className="text-[11px] text-muted">{sub}</div>}
+      {sub && <div className={`text-[11px] ${alert ? "font-semibold text-audit" : "text-muted"}`}>{sub}</div>}
     </div>
   )
 }

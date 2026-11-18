@@ -21,7 +21,7 @@ const T = {
   en: {
     enqTitle: 'Enquiries & Complaints', enqSub: 'Ask RSL a question or lodge a complaint. You get a reference number and the reply appears here.',
     objTitle: 'Objections & Appeals', objSub: 'Disagree with a decision on your refund claim? Lodge an objection. If RSL’s decision on the objection still seems wrong, you can appeal.',
-    new: 'New', type: 'Type', enquiry: 'Enquiry', complaint: 'Complaint', objection: 'Objection', appeal: 'Appeal',
+    new: 'New', type: 'Type', enquiry: 'Enquiry', complaint: 'Complaint', objection: 'Objection', appeal: 'Appeal', amendment: 'Amendment',
     category: 'Topic', subject: 'Subject', message: 'Details', grounds: 'Grounds (why the decision is wrong, with the facts)',
     claim: 'Claim you are objecting to', pickClaim: 'Choose a claim…', parent: 'Objection you are appealing', pickObj: 'Choose a decided objection…',
     noDecided: 'You can appeal once RSL has decided one of your objections.',
@@ -31,7 +31,7 @@ const T = {
   st: {
     enqTitle: 'Lipotso le Litletlebo', enqSub: 'Botsa RSL potso kapa u tletlebe. U tla fumana nomoro ’me karabo e tla hlaha mona.',
     objTitle: 'Likhanyetso le Boipiletso', objSub: 'Ha u lumellane le qeto ka kopo ea hau? Kenya khanyetso. Haeba qeto ea khanyetso e ntse e bonahala e fosahetse, u ka ipiletsa.',
-    new: 'E ncha', type: 'Mofuta', enquiry: 'Potso', complaint: 'Tletlebo', objection: 'Khanyetso', appeal: 'Boipiletso',
+    new: 'E ncha', type: 'Mofuta', enquiry: 'Potso', complaint: 'Tletlebo', objection: 'Khanyetso', appeal: 'Boipiletso', amendment: 'Phetoho',
     category: 'Sehlooho', subject: 'Taba', message: 'Lintlha', grounds: 'Mabaka (hobaneng qeto e fosahetse, le lintlha)',
     claim: 'Kopo eo u e hanyetsang', pickClaim: 'Khetha kopo…', parent: 'Khanyetso eo u ipiletsang ka eona', pickObj: 'Khetha khanyetso e entsoeng qeto…',
     noDecided: 'U ka ipiletsa ha RSL e se e entse qeto ka e ’ngoe ea likhanyetso tsa hau.',
