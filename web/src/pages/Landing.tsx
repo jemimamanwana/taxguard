@@ -11,19 +11,20 @@ import { SERVICES, type ServiceKey } from './portal/services'
 
 type Lane = 'fast' | 'review' | 'audit'
 
-// Synthetic example claims for the officer board - not real taxpayers.
-const SLIPS: { id: number; name: string; amount: string; score: number; lane: Lane; reason: { en: string; st: string } }[] = [
-  { id: 4182, name: 'Maluti Garments (Pty) Ltd', amount: 'M 48 200', score: 6, lane: 'fast',
+// Anonymised example claims for the officer board. This page is public, so no taxpayer is named:
+// each slip shows only a generic business type (Sesotho: draft translations).
+const SLIPS: { id: number; name: Record<Lang, string>; amount: string; score: number; lane: Lane; reason: { en: string; st: string } }[] = [
+  { id: 4182, name: { en: 'Textile exporter', st: 'Moromeli oa masela kantle' }, amount: 'M 48 200', score: 6, lane: 'fast',
     reason: { en: 'Exports match customs records', st: 'Thepa e romeletsoeng kantle e lumellana le litlaleho tsa meeli' } },
-  { id: 4190, name: 'Senqu Freight Ltd', amount: 'M 1 204 000', score: 27, lane: 'review',
+  { id: 4190, name: { en: 'Freight company', st: 'Khamphani ea lipalangoang' }, amount: 'M 1 204 000', score: 27, lane: 'review',
     reason: { en: 'Refund is 3× its usual size', st: 'Tefo e kholo ka makhetlo a 3 ho feta kamehla' } },
-  { id: 4177, name: 'Katse Supplies Co.', amount: 'M 312 650', score: 58, lane: 'audit',
+  { id: 4177, name: { en: 'Wholesale supplier', st: 'Morekisi oa thepa e ngata' }, amount: 'M 312 650', score: 58, lane: 'audit',
     reason: { en: 'Supplier never declared these sales', st: 'Morekisi ha a ka a phatlalatsa thekiso ena' } },
-  { id: 4185, name: 'Mohale Agro Co-op', amount: 'M 22 900', score: 3, lane: 'fast',
+  { id: 4185, name: { en: 'Farming co-operative', st: 'Mokhatlo oa lihoai' }, amount: 'M 22 900', score: 3, lane: 'fast',
     reason: { en: 'Clean filing record for 4 years', st: 'Tlaleho e hloekileng ea ho faela ka lilemo tse 4' } },
-  { id: 4193, name: 'Qiloane Hardware', amount: 'M 86 400', score: 19, lane: 'review',
+  { id: 4193, name: { en: 'Hardware retailer', st: 'Lebenkele la lisebelisoa' }, amount: 'M 86 400', score: 19, lane: 'review',
     reason: { en: 'Two invoices have no photo', st: 'Li-invoice tse peli ha li na foto' } },
-  { id: 4171, name: 'Orange Ridge Holdings', amount: 'M 2 870 000', score: 71, lane: 'audit',
+  { id: 4171, name: { en: 'Holding company', st: 'Khamphani e ts’oereng tse ling' }, amount: 'M 2 870 000', score: 71, lane: 'audit',
     reason: { en: 'Same invoice claimed twice', st: 'Invoice e le ’ngoe e kopiloe habeli' } },
 ]
 
@@ -69,7 +70,7 @@ const T = {
     h1: 'Pay honest VAT refunds faster. Stop abusive ones with evidence.',
     lede: 'TaxGuard reads every refund claim, checks it against invoices and supplier declarations, and sorts it into one of three lanes — with the reasons written in plain language.',
     ctaOfficer: 'Sign in as an officer', open: 'Open TaxGuard',
-    boardCaption: 'Example claims, sorted by risk',
+    boardCaption: 'Anonymised example claims, sorted by risk. No real taxpayers are shown.',
     lanes: { fast: 'Fast-track', review: 'Officer review', audit: 'Audit' } as Record<Lane, string>,
     score: 'Risk score',
     flowTitle: 'How a claim moves',
@@ -111,7 +112,7 @@ const T = {
     h1: 'Lefa litefo tsa VAT tse nepahetseng kapele. Thibela tse sa nepahalang ka bopaki.',
     lede: 'TaxGuard e bala kopo e ’ngoe le e ’ngoe ea tefo, e e bapisa le li-invoice le seo barekisi ba se phatlalalitseng, ebe e e beha tseleng e ’ngoe ho tse tharo — ka mabaka a ngotsoeng ka puo e bonolo.',
     ctaOfficer: 'Kena joalo ka ofisiri', open: 'Bula TaxGuard',
-    boardCaption: 'Mehlala ea likopo, li hlophisitsoe ho ea ka kotsi',
+    boardCaption: 'Mehlala ea likopo e sa boleleng mabitso, e hlophisitsoe ho ea ka kotsi. Ha ho balefi ba nnete ba bontšoang.',
     lanes: { fast: 'Tsela e potlakileng', review: 'Tlhahlobo ea ofisiri', audit: 'Tlhahlobo e tebileng' } as Record<Lane, string>,
     score: 'Lintlha tsa kotsi',
     flowTitle: 'Kamoo kopo e tsamaeang kateng',
@@ -171,7 +172,7 @@ function Board({ t, lang }: { t: typeof T.en; lang: Lang }) {
                 <article key={s.id} className="slip rounded-xl bg-white p-2.5 shadow-[0_1px_0_var(--color-line),0_8px_24px_-12px_rgb(0_32_159/0.35)] sm:p-3"
                   style={{ animationDelay: `${250 + i * 420 + ['fast', 'review', 'audit'].indexOf(l) * 140}ms` }}>
                   <div className="text-[11px] text-muted num">#{s.id}</div>
-                  <div className="mt-0.5 text-[13px] font-bold leading-snug sm:text-sm">{s.name}</div>
+                  <div className="mt-0.5 text-[13px] font-bold leading-snug sm:text-sm">{s.name[lang]}</div>
                   <div className="mt-1 text-base font-semibold num sm:text-lg">{s.amount}</div>
                   <div className="mt-2 flex items-center gap-1.5" aria-label={`${t.score} ${s.score}`}>
                     <div className="h-1 flex-1 overflow-hidden rounded-full bg-line">
@@ -231,7 +232,7 @@ export default function Landing() {
         {/* hero: tall photo left, serif headline right, service cards overlapping the photo */}
         <section aria-labelledby="hero-title" className="lg:grid lg:grid-cols-[30%_1fr]">
           <div className="h-[220px] overflow-hidden bg-brand-soft lg:h-[900px]">
-            <img src="/hero.jpg" alt="" onError={e => { e.currentTarget.style.display = 'none' }} className="h-full w-full object-cover object-[50%_65%] lg:object-center" />
+            <img src="/hero.jpg" alt="" onError={e => { e.currentTarget.style.display = 'none' }} className="h-full w-full object-cover object-[50%_40%] lg:object-[62%_50%]" />
           </div>
           <div className="min-w-0 px-4 pb-16 pt-6 sm:px-6 lg:pb-24 lg:pl-16 lg:pr-12 lg:pt-20">
             <h1 id="hero-title" className="font-caslon text-[36px] leading-[1.15] tracking-[-0.01em] text-ink lg:text-[64px] lg:leading-[1.1]">
