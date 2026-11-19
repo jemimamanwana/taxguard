@@ -1,7 +1,11 @@
 """Taxpayer self-service: e-payments, enquiries/complaints, objections/appeals, Lekuka e-invoices."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
+from api.app.db import SessionLocal
+from api.app.models import EInvoice, Payment, ServiceRequest
 from api.tests.test_core import as_, login
+
+_STARTED = datetime.utcnow()
 
 
 def test_payment_gets_reference_and_shows_in_history():
@@ -103,3 +107,14 @@ def test_officers_cannot_use_taxpayer_endpoints():
     o = login("analyst1")
     assert o.get("/api/portal/payments").status_code == 403
     assert o.get("/api/portal/overview").status_code == 403
+
+
+def teardown_module(_):
+    """Remove only what these tests created, so the demo accounts look the same after a test run."""
+    db = SessionLocal()
+    try:
+        for model in (Payment, ServiceRequest, EInvoice):
+            db.query(model).filter(model.created_at >= _STARTED).delete(synchronize_session=False)
+        db.commit()
+    finally:
+        db.close()

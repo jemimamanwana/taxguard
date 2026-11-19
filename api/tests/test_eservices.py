@@ -1,9 +1,12 @@
 """Taxpayer e-services beyond VAT: E-File for PAYE / WHT / Income Tax, account statement, tax clearance, profile."""
+from datetime import datetime
+
 from api.app.db import SessionLocal
 from api.app.models import Payment, ServiceRequest, TaxClearance, TaxFiling, User
 from api.tests.test_core import as_
 
 USERS = ("maluti", "senqu", "thababosiu", "filer")
+_STARTED = datetime.utcnow()
 
 
 def test_every_taxpayer_has_returns_to_file():
@@ -99,11 +102,11 @@ def teardown_module(_):
     """Remove what these tests created so the demo accounts keep their open returns."""
     db = SessionLocal()
     try:
+        # Only records made during this test run, so anything done in a demo rehearsal stays.
         tins = [db.get(User, u).tin for u in USERS]
-        db.query(TaxFiling).filter(TaxFiling.tin.in_(tins)).delete(synchronize_session=False)
-        db.query(TaxClearance).filter(TaxClearance.tin.in_(tins)).delete(synchronize_session=False)
-        db.query(Payment).filter(Payment.tin.in_(tins)).delete(synchronize_session=False)
-        db.query(ServiceRequest).filter(ServiceRequest.tin.in_(tins)).delete(synchronize_session=False)
+        db.query(TaxFiling).filter(TaxFiling.tin.in_(tins), TaxFiling.filed_at >= _STARTED).delete(synchronize_session=False)
+        for model in (TaxClearance, Payment, ServiceRequest):
+            db.query(model).filter(model.tin.in_(tins), model.created_at >= _STARTED).delete(synchronize_session=False)
         db.commit()
     finally:
         db.close()
