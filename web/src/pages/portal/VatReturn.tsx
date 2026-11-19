@@ -236,7 +236,7 @@ export default function VatReturn() {
         </Modal>
       )}
       <Modal open={scanFor != null} onClose={() => setScanFor(null)} title={`${t.addInv} · #${scanFor}`} wide>
-        {scanFor != null && <InvoiceScanner claimId={scanFor} samples text={t.scan} />}
+        {scanFor != null && <InvoiceScanner claimId={scanFor} text={t.scan} />}
       </Modal>
     </>
   )
