@@ -117,8 +117,8 @@ const T = {
   },
   st: {
     heroA: 'Re ka u thusa joang', heroB: 'ka lekhetho la hau kajeno?', learn: 'Bala haholoanyane',
-    groups: { individuals: 'Batho ka bomong', businesses: 'Likhoebo', customs: 'Meeli', about: 'Ka rona' },
-    customsPay: 'Lefa lekhetho la meeli', customsGuides: 'Litaelo tsa meeli', customsAsk: 'Botsa ka meeli',
+    groups: { individuals: 'Batho ka bomong', businesses: 'Likhoebo', customs: 'Malibohong', about: 'Ka rona' },
+    customsPay: 'Lefa lekhetho la malibohong', customsGuides: 'Litaelo tsa malibohong', customsAsk: 'Botsa ka malibohong',
     aboutSolve: 'Seo TaxGuard e se rarollang', aboutHow: 'Kamoo kopo e tsamaeang', aboutTrust: 'Tšepo le tšireletso', aboutOfficers: 'Bakeng sa liofisiri tsa RSL',
     officersEyebrow: 'Bakeng sa liofisiri tsa RSL',
     h1: 'Lefa litefo tsa VAT tse nepahetseng kapele. Thibela tse sa nepahalang ka bopaki.',

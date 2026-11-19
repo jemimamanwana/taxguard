@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, CheckCircle2, Copy, Cpu, FileImage, Loader2, ShieldAlert, ShieldCheck, Upload, XCircle, AlertTriangle } from 'lucide-react'
+import { Camera, CheckCircle2, Copy, Cpu, Loader2, ShieldAlert, ShieldCheck, Upload, XCircle, AlertTriangle } from 'lucide-react'
 import { api, apiBlobUrl, compressImage } from '../lib/api'
 import { M } from '../lib/format'
 import { Btn, Chip, ErrorBox, LanePill } from './ui'
@@ -43,7 +43,7 @@ function Verdict({ v }: { v: { level: keyof typeof VERDICT; title: string; detai
   )
 }
 
-export default function InvoiceScanner({ claimId, samples = true, text = EN, onAttached }: { claimId?: number; samples?: boolean; text?: ScanText; onAttached?: (r: any) => void }) {
+export default function InvoiceScanner({ claimId, text = EN, onAttached }: { claimId?: number; text?: ScanText; onAttached?: (r: any) => void }) {
   const [preview, setPreview] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<unknown>(null)
@@ -52,15 +52,13 @@ export default function InvoiceScanner({ claimId, samples = true, text = EN, onA
   const [size, setSize] = useState<{ before: number; after: number } | null>(null)
   const [target, setTarget] = useState<string>(claimId ? String(claimId) : '')
   const [attached, setAttached] = useState<any>(null)
-  const [sampleList, setSampleList] = useState<any[]>([])
   const [ext, setExt] = useState<{ claude: boolean; rapidocr?: boolean; tesseract: boolean } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const camRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     api('/invoices/extractors').then(setExt).catch(() => {})
-    if (samples) api('/invoices/samples').then(setSampleList).catch(() => {})
-  }, [samples])
+  }, [])
 
   async function run(file: File, claim?: number) {
     setBusy(true); setErr(null); setRes(null); setAttached(null)
@@ -78,13 +76,6 @@ export default function InvoiceScanner({ claimId, samples = true, text = EN, onA
       setRes(r)
       setVals(Object.fromEntries(Object.entries(r.fields).map(([k, v]: any) => [k, v.value == null ? '' : String(v.value)])))
     } catch (e) { setErr(e) } finally { setBusy(false) }
-  }
-
-  async function pickSample(s: any) {
-    if (!claimId) setTarget(String(s.claim_id))
-    const url = await apiBlobUrl(`/invoices/image/${s.file}`)
-    const blob = await (await fetch(url)).blob()
-    run(new File([blob], s.file, { type: 'image/jpeg' }), claimId ?? s.claim_id)
   }
 
   async function confirm() {
@@ -117,16 +108,6 @@ export default function InvoiceScanner({ claimId, samples = true, text = EN, onA
       {ext && (
         <div className="text-xs text-muted flex items-center gap-1.5"><Cpu size={13} />
           Reader: {ext.claude ? 'Claude vision, with offline OCR as backup' : ext.rapidocr ? 'Offline OCR on this server (no internet needed)' : ext.tesseract ? 'Tesseract OCR (offline)' : 'No reader installed: type the fields by hand'}
-        </div>
-      )}
-      {samples && sampleList.length > 0 && !res && !busy && (
-        <div>
-          <div className="text-xs font-semibold text-muted uppercase tracking-wide mb-1.5">Or try a sample invoice photo</div>
-          <div className="flex flex-wrap gap-1.5">
-            {sampleList.slice(0, 16).map(s => (
-              <button key={s.file} onClick={() => pickSample(s)} className="text-xs rounded-md ring-1 ring-line bg-white hover:ring-brand px-2 py-1 inline-flex items-center gap-1"><FileImage size={13} />{s.label}</button>
-            ))}
-          </div>
         </div>
       )}
       <ErrorBox error={err} />
