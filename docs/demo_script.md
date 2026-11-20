@@ -31,7 +31,7 @@ Every number below comes from `eval/output/results.json`, measured on our synthe
 >
 > Get it wrong one way, and money leaves the country on invoices from companies that don't exist. Get it wrong the other way, and an honest exporter in Maseru waits months for money it is owed, money it needs to pay its workers.
 >
-> Today most offices decide by size: *check the big ones.* We tested that rule. It is right **38%** of the time.
+> A common shortcut is to decide by size: *check the big ones.* We tested that rule on our data. It is right **38%** of the time.
 >
 > TaxGuard is right **93%** of the time. Let me show you how."
 
@@ -45,11 +45,11 @@ Every number below comes from `eval/output/results.json`, measured on our synthe
 >
 > TaxGuard sees *why*: it exports, and exports are zero-rated, so a refund is exactly what an honest exporter should get. Every invoice matches what the suppliers declared. **Fast-track.**
 >
-> That's the half of the problem nobody talks about: **96%** of honest refunds go straight through, compared with 66% under the size rule. Faster refunds for honest businesses means more trust and better compliance."
+> That's the half of the problem nobody talks about: **95%** of honest refunds go straight through, compared with 66% under the size rule. Faster refunds for honest businesses means more trust and better compliance."
 
 ### 3. The one-off big claim (30 s), tab 3, claim #2489
 
-> "Senqu Valley's refund jumped **17 times** above normal: M 1.3 million. That looks alarming.
+> "Senqu Valley normally pays VAT in. This month it claims a refund of **M 1.3 million**, 17 standard deviations above its own history. That looks alarming.
 >
 > But it bought equipment, and the capital-asset VAT explains the refund. So TaxGuard doesn't send in auditors. It asks for **one document**: proof the asset exists. Then pay."
 
@@ -60,7 +60,7 @@ Every number below comes from `eval/output/results.json`, measured on our synthe
 > And look: it doesn't just say 'high risk'. It says *why*, in plain language, with the evidence:
 > - four invoices worth **M 540,000 of VAT** come from suppliers who never declared those sales. The money was claimed, but never paid in;
 > - duplicate invoices;
-> - management fees and royalties to group companies in **low-tax jurisdictions**, equal to 16% of turnover;
+> - management fees and royalties to group companies in **low-tax jurisdictions**, equal to **16%** of turnover;
 > - margins far below its peers.
 >
 > And it tells the officer exactly what to do next: escalate to Special Sectors, verify with the supplier, and disallow the duplicates."
@@ -88,7 +88,7 @@ Every number below comes from `eval/output/results.json`, measured on our synthe
 > - Precision: **0.93 versus 0.38**
 > - Recall: **0.94 versus 0.39**
 > - Of the abusive refunds by value, TaxGuard flags **97%**.
-> - The 446 claims it sends to audit contain **zero** honest taxpayers.
+> - The 469 claims it sends to audit contain **zero** honest taxpayers.
 >
 > And we're honest about the limits: this is synthetic data, and the thresholds must be re-tuned on real RSL data during a pilot. That's on this page too, because a tax authority should never trust a black box."
 
@@ -110,7 +110,7 @@ Every number below comes from `eval/output/results.json`, measured on our synthe
 | Question | Answer |
 |---|---|
 | "It's synthetic data. Does it work on real data?" | "We built the data around the abuse patterns in the challenge brief: phantom suppliers, duplicates, profit shifting. The numbers prove the method works; the pilot proves it on real data. We re-tune the thresholds in week one." |
-| "What about false positives?" | "Audit lane: zero honest taxpayers out of 446. Across all lanes, the false-positive rate is 3.8%, versus 34% for the size rule. And a flag only sends a claim to a person; it never refuses a refund." |
+| "What about false positives?" | "Audit lane: zero honest taxpayers out of 469. Across all lanes, the false-positive rate is 4.1%, versus 34% for the size rule. And a flag only sends a claim to a person; it never refuses a refund." |
 | "What if the OCR misreads?" | "Any field it isn't sure of is highlighted for the officer. It also checks itself: if the figures, line items and TIN check digit all agree, the read is right. If one digit is misread, the check fails and a human looks." |
 | "How does it connect to RSL systems?" | "RSL exports CSVs in the same shape we load: `python -m api.app.seed`. There's no integration project to start a pilot." |
 | "Is taxpayer data safe?" | "2-step login, encrypted uploads (AES-256), TINs masked except for the assigned officer, role-based access and a hash-chained audit log. It's all in SECURITY.md." |
