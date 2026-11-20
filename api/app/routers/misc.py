@@ -186,8 +186,23 @@ graph = APIRouter(prefix="/graph", tags=["graph"])
 
 
 @graph.get("/groups")
-def groups(user: User = Depends(require(*OFFICER_ROLES))):
-    return group_list(get_store())
+def groups(db: Session = Depends(get_db), user: User = Depends(require(*OFFICER_ROLES))):
+    demo = _demo_logins(db)
+    out = group_list(get_store())
+    for g in out:
+        g["demo_accounts"] = [demo[c["tin"]] for c in g["lesotho"] if c["tin"] in demo]
+        g["lesotho"].sort(key=lambda c: c["tin"] not in demo)  # demo company named first on the card
+        for c in g["lesotho"]:
+            c.pop("tin")  # names only in the list; TINs stay on the masked detail view
+    # Groups that include one of our demo taxpayer logins come first, so they are easy to find in a demo.
+    return sorted(out, key=lambda g: not g["demo_accounts"])
+
+
+def _demo_logins(db: Session) -> dict[str, str]:
+    """TIN -> username for taxpayer logins (only shown in demo mode)."""
+    if not DEMO_MODE:
+        return {}
+    return {u.tin: u.username for u in db.query(User).filter(User.role == "taxpayer", User.tin.isnot(None)).all()}
 
 
 @graph.get("/groups/{gid}")
@@ -196,8 +211,17 @@ def group(gid: int, db: Session = Depends(get_db), user: User = Depends(require(
     if gid not in store.groups.index:
         raise HTTPException(404, "Group not found")
     g = group_graph(store, gid)
+    local = [n["id"] for n in g["nodes"] if not n["foreign"]]
+    latest: dict[str, list] = {}
+    for c in db.query(Claim).filter(Claim.tin.in_(local)).order_by(Claim.period.desc()).all():
+        if len(latest.setdefault(c.tin, [])) < 4:
+            latest[c.tin].append({"claim_id": c.claim_id, "period": c.period, "refund_claimed": c.refund_claimed,
+                                  "lane": c.lane, "score": c.score, "status": c.status})
+    demo = _demo_logins(db)
     for n in g["nodes"]:
         n["label_tin"] = mask_tin(n["id"], user)
+        n["claims"] = latest.get(n["id"], [])
+        n["demo_login"] = demo.get(n["id"])
     audit(db, user, "view_group", f"group:{gid}")
     return g
 

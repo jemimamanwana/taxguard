@@ -511,6 +511,11 @@ class Generator:
                         self.claims[-1]["input_vat_claimed"] = round(self.claims[-1]["input_vat_claimed"] + dup_vat, 2)
                         self.claims[-1]["refund_claimed"] = round(self.claims[-1]["refund_claimed"] + dup_vat, 2)
                         acts.append("duplicate invoices")
+                # Fake (phantom or copied) invoice VAT is put on the VAT return too, as a real cheat would do,
+                # so a claim and the return it comes from always show the same input VAT and refund.
+                ret["input_vat"] = self.claims[-1]["input_vat_claimed"]
+                ret["net_vat"] = round(ret["output_vat"] - ret["input_vat"], 2)
+                ret["refund_claimed"] = self.claims[-1]["refund_claimed"]
                 if e.scenario == "abuse_reverse_charge":
                     acts.append("reverse-charge VAT not declared on related-party imported services")
                 if e.scenario == "abuse_profit_shift":

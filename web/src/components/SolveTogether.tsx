@@ -34,7 +34,7 @@ const ITEMS: Item[] = [
       en: 'Low-risk claims go straight to Fast-track, so officers spend their time where it matters and compliant businesses get their cash back sooner.',
       st: 'Likopo tse kotsi e tlase li ea ka ho toba Tseleng e potlakileng, kahoo liofisiri li sebelisa nako moo e hlokahalang teng ’me likhoebo tse latelang molao li fumana chelete ea tsona kapele.',
     },
-    stat: '96%',
+    stat: '95%',
     statLabel: {
       en: 'of legitimate refunds with complete records are fast-tracked, against 66% when officers check the biggest claims first',
       st: 'ea litefo tse nepahetseng tse nang le litlaleho tse feletseng li ea tseleng e potlakileng, ha e bapisoa le 66% ha liofisiri li qala ka likopo tse kholo',

@@ -77,9 +77,10 @@ def performance(n: int = 25) -> dict:
 
     from api.app.main import app
 
-    c = TestClient(app)
-    tok = c.post("/api/auth/login", json={"username": "auditor1", "password": "demo"}).json()["token"]
-    h = {"Authorization": f"Bearer {tok}"}
+    # Signs in the way the web app does: a session cookie, plus the CSRF header on POST.
+    c = TestClient(app, headers={"X-TaxGuard-CSRF": "1"})
+    c.post("/api/auth/login", json={"username": "auditor1", "password": "demo"}).raise_for_status()
+    h: dict[str, str] = {}
     cid = c.get("/api/claims?lane=audit", headers=h).json()["items"][0]["claim_id"]
     out = {}
     for name, url in [("queue", "/api/claims"), ("case_view", f"/api/claims/{cid}"), ("dashboard", "/api/dashboard/metrics")]:

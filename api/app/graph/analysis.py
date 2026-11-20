@@ -104,8 +104,16 @@ def group_graph(store, gid: int, year: int = 2026) -> dict:
               "suspicious": (u, v) in hot_edges} for u, v, d in G.edges(data=True)]
     g = store.groups.loc[gid]
     risk = "high" if any(f["severity"] == "high" for f in findings) else ("medium" if findings else "low")
+    # Headline numbers for the explorer (all in Maloti, for `year`).
+    local = {n for n, d in G.nodes(data=True) if not d["foreign"]}
+    paid_abroad = sum(sum(d["types"].values()) for u, v, d in G.edges(data=True) if u in local and G.nodes[v]["foreign"])
+    to_lowtax = sum(a for u, v, d in G.edges(data=True) if u in local and G.nodes[v]["low_tax"]
+                    for k, a in d["types"].items() if k != "goods")
+    cl = store.claims[store.claims.tin.isin(local) & store.claims.period.astype(str).str.startswith(str(year))]
+    totals = {"paid_abroad": round(paid_abroad), "to_lowtax": round(to_lowtax),
+              "refunds_claimed": round(float(cl.refund_claimed.sum())), "claims": int(len(cl))}
     return {"group_id": int(gid), "name": g["name"], "year": year, "nodes": nodes, "edges": edges,
-            "findings": findings, "suspicious_paths": paths, "risk": risk}
+            "findings": findings, "suspicious_paths": paths, "risk": risk, "totals": totals}
 
 
 def group_list(store) -> list[dict]:
@@ -114,7 +122,9 @@ def group_list(store) -> list[dict]:
         gg = group_graph(store, int(gid))
         out.append({"group_id": int(gid), "name": gg["name"], "risk": gg["risk"],
                     "entities": len(gg["nodes"]), "lesotho_entities": sum(not n["foreign"] for n in gg["nodes"]),
-                    "findings": len(gg["findings"]), "codes": sorted({f["code"] for f in gg["findings"]})})
+                    "findings": len(gg["findings"]), "codes": sorted({f["code"] for f in gg["findings"]}),
+                    "year": gg["year"], **gg["totals"],
+                    "lesotho": [{"tin": n["id"], "name": n["name"]} for n in gg["nodes"] if not n["foreign"]]})
     order = {"high": 0, "medium": 1, "low": 2}
     return sorted(out, key=lambda x: (order[x["risk"]], -x["findings"]))
 

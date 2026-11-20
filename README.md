@@ -135,12 +135,12 @@ Lanes: score < 15 Fast-track, 15–35 Officer review, ≥ 35 Audit (admin-config
 |---|---|---|
 | Precision | **0.93** | 0.38 |
 | Recall | **0.94** | 0.39 |
-| Legit refunds fast-tracked (complete records) | **96%** | 66% |
+| Legit refunds fast-tracked (complete records) | **95%** | 66% |
 | Phantom-supplier invoices caught | 571/571 | – |
 | Flags with a plain-language explanation | 100% | – |
 | Duplicate invoices caught (incl. 22 altered copies) | 295/295, 0 false alarms | – |
 
-A further 176 claims (none abusive) are sent to review only to request missing records. They are reported as document requests, not risk flags; counting them, precision is 0.78.
+A further 176 claims (none abusive) are sent to review only to request missing records. They are reported as document requests, not risk flags; counting them, precision is 0.77.
 
 `python -m eval.ocr_eval --limit 40` measures field-level extraction accuracy and cost per invoice (needs an API key).
 **Limitations** (also shown in the app): the data is synthetic and its abuse patterns are ones we designed, the thresholds were tuned on the same data, the supplier cross-match assumes invoice-level sales listings, and a perceptual image hash alone cannot tell re-photographed copies from different invoices on the same supplier template.

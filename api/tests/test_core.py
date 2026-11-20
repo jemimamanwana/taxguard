@@ -11,7 +11,7 @@ from api.app.config import DATA_DIR, UPLOAD_DIR
 from api.app.crypto import totp
 from api.app.db import SessionLocal
 from api.app.main import app
-from api.app.models import AuditLog, User
+from api.app.models import AuditLog, FlagReview, User
 from api.app.ocr.validate import tin_is_valid
 from data_gen.common import make_tin
 
@@ -83,6 +83,12 @@ def test_flag_disposition_is_recorded():
     code = c.get(f"/api/claims/{cid}/explanation").json()["reasons"][0]["code"]
     r = c.post(f"/api/claims/{cid}/flags", json={"code": code, "status": "info_required", "note": "Asked supplier for delivery notes"})
     assert r.status_code == 200 and r.json()["flag_reviews"][code]["status"] == "info_required"
+    db = SessionLocal()  # leave the demo case as it was
+    try:
+        db.query(FlagReview).filter(FlagReview.claim_id == cid, FlagReview.note == "Asked supplier for delivery notes").delete()
+        db.commit()
+    finally:
+        db.close()
 
 
 # ------------------------------------------------------------------ access control
