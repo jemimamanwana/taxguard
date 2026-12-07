@@ -1,5 +1,5 @@
 # --- build the web app
-FROM node:22.11-slim AS web
+FROM node:26.14-slim AS web
 WORKDIR /web
 COPY web/package*.json ./
 RUN npm ci --no-audit --no-fund
